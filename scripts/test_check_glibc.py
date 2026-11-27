@@ -49,12 +49,15 @@ def readelf_output(needed=(), defined=()):
 
 def fake_run(outputs):
     calls = []
+    kwargs_seen = []
 
     def run(command, **kwargs):
         calls.append(command)
+        kwargs_seen.append(kwargs)
         return SimpleNamespace(stdout=outputs[Path(command[-1])], returncode=0)
 
     run.calls = calls
+    run.kwargs = kwargs_seen
     return run
 
 
@@ -77,6 +80,27 @@ class CheckGlibcTests(unittest.TestCase):
             run.calls, [["readelf", "--version-info", "--wide", str(lib)]]
         )
 
+    def test_readelf_runs_in_the_c_locale(self):
+        lib = Path("libgdble.so")
+        run = fake_run({lib: readelf_output(["GLIBC_2.34"])})
+        check_glibc.check([lib], (2, 34), run=run)
+        self.assertEqual(run.kwargs[0]["env"]["LC_ALL"], "C")
+        self.assertIn("PATH", run.kwargs[0]["env"])
+
+    def test_scan_reports_highest_requirement_or_none(self):
+        needy = Path("libneedy.so")
+        static = Path("libstatic.so")
+        run = fake_run(
+            {
+                needy: readelf_output(["GLIBC_2.17", "GLIBC_2.34", "GLIBC_2.3.4"]),
+                static: readelf_output(),
+            }
+        )
+        self.assertEqual(
+            check_glibc.scan([needy, static], run=run),
+            [(needy, (2, 34)), (static, None)],
+        )
+
     def test_newer_symbol_fails_with_symbol_named(self):
         lib = Path("libgdble.linux.arm64.so")
         run = fake_run({lib: readelf_output(["GLIBC_2.17", "GLIBC_2.35"])})
@@ -91,23 +115,53 @@ class CheckGlibcTests(unittest.TestCase):
         run = fake_run({lib: readelf_output()})
         self.assertEqual(check_glibc.check([lib], (2, 34), run=run), [])
 
-    def test_main_reports_success_and_failure(self):
+    def test_main_reports_measured_requirement_per_library(self):
+        arm = Path("libgdble.linux.arm64.so")
+        x86 = Path("libgdble.linux.x86_64.so")
+        run = fake_run(
+            {
+                arm: readelf_output(["GLIBC_2.17", "GLIBC_2.34"]),
+                x86: readelf_output(["GLIBC_2.28"]),
+            }
+        )
+        out = io.StringIO()
+        with mock.patch.object(check_glibc.subprocess, "run", run), redirect_stdout(out):
+            self.assertEqual(
+                check_glibc.main(["--floor", "2.34", str(arm), str(x86)]), 0
+            )
+        self.assertEqual(
+            out.getvalue().splitlines(),
+            [
+                "libgdble.linux.arm64.so: highest GLIBC_2.34",
+                "libgdble.linux.x86_64.so: highest GLIBC_2.28",
+                "glibc floor GLIBC_2.34 respected by 2 libraries",
+            ],
+        )
+
+    def test_main_reports_when_no_requirements_found(self):
         lib = Path("libgdble.so")
-        ok = fake_run({lib: readelf_output(["GLIBC_2.34"])})
-        bad = fake_run({lib: readelf_output(["GLIBC_2.36"])})
-        for run, code in ((ok, 0), (bad, 1)):
-            out = io.StringIO()
-            with mock.patch.object(check_glibc.subprocess, "run", run), redirect_stdout(out):
-                self.assertEqual(
-                    check_glibc.main(["--floor", "2.34", str(lib)]), code
-                )
-            if code == 0:
-                self.assertEqual(
-                    out.getvalue().strip(),
-                    "glibc floor GLIBC_2.34 respected by 1 libraries",
-                )
-            else:
-                self.assertIn("requires GLIBC_2.36", out.getvalue())
+        run = fake_run({lib: readelf_output()})
+        out = io.StringIO()
+        with mock.patch.object(check_glibc.subprocess, "run", run), redirect_stdout(out):
+            self.assertEqual(check_glibc.main(["--floor", "2.34", str(lib)]), 0)
+        self.assertEqual(
+            out.getvalue().splitlines(),
+            [
+                "libgdble.so: no GLIBC version requirements found",
+                "glibc floor GLIBC_2.34 respected by 1 library",
+            ],
+        )
+
+    def test_main_failure_keeps_failure_line_format(self):
+        lib = Path("libgdble.so")
+        run = fake_run({lib: readelf_output(["GLIBC_2.36"])})
+        out = io.StringIO()
+        with mock.patch.object(check_glibc.subprocess, "run", run), redirect_stdout(out):
+            self.assertEqual(check_glibc.main(["--floor", "2.34", str(lib)]), 1)
+        self.assertIn(
+            "libgdble.so: requires GLIBC_2.36 (floor GLIBC_2.34)",
+            out.getvalue().splitlines(),
+        )
 
 
 if __name__ == "__main__":
