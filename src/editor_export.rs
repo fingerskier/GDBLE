@@ -8,10 +8,9 @@
 #![allow(clippy::redundant_field_names)]
 
 use godot::classes::{
-    EditorExportPlatform, EditorExportPlugin, EditorPlugin, IEditorExportPlugin, IEditorPlugin,
-    Node, ProjectSettings, Resource,
+    EditorExportPlatform, EditorExportPlugin, EditorPlugin, Engine, IEditorExportPlugin,
+    IEditorPlugin, Node, ProjectSettings, Resource,
 };
-use godot::init::GdextBuild;
 use godot::prelude::*;
 
 const USAGE_KEY: &str = "NSBluetoothAlwaysUsageDescription";
@@ -84,9 +83,7 @@ impl IEditorExportPlugin for GdbleExportPlugin {
         // supports_platform says, and Apple embedded exporters (iOS, visionOS) collect plist
         // content from every plugin. The platform's feature tag keeps this iOS-only.
         let is_ios = features.contains("ios");
-        // The iOS exporter writes the preset's plist content from Godot 4.3. Before that the
-        // option does not exist and a value left in export_presets.cfg is ignored.
-        let preset_plist = (is_ios && GdextBuild::since_api("4.3"))
+        let preset_plist = (is_ios && preset_plist_is_exported(godot_version()))
             .then(|| self.base().get_option(PRESET_PLIST_OPTION).to_string());
         if !needs_usage_entry(is_ios, preset_plist.as_deref()) {
             return;
@@ -123,6 +120,24 @@ impl IEditorExportPlugin for GdbleExportPlugin {
     fn get_customization_configuration_hash(&self) -> u64 {
         0
     }
+}
+
+/// The running Godot's `(major, minor)`, from `Engine.get_version_info()`; `(0, 0)` if unreadable.
+fn godot_version() -> (i64, i64) {
+    let info = Engine::singleton().get_version_info();
+    let number = |key: &str| {
+        info.get(key)
+            .and_then(|value| value.try_to::<i64>().ok())
+            .unwrap_or(0)
+    };
+    (number("major"), number("minor"))
+}
+
+/// The iOS exporter writes the preset's `application/additional_plist_content` from Godot 4.3.
+/// Godot 4.2 has no such option and ignores a value left in export_presets.cfg, so on 4.2 the
+/// plugin always injects: skipping because of that value would ship an app without the key.
+fn preset_plist_is_exported(godot: (i64, i64)) -> bool {
+    godot >= (4, 3)
 }
 
 /// `preset_plist` is the preset's additional plist content, or `None` where the exporter
@@ -186,6 +201,16 @@ mod tests {
         assert!(!needs_usage_entry(true, Some(preset)));
         // Before Godot 4.3 the iOS exporter ignores the preset's plist content.
         assert!(needs_usage_entry(true, None));
+    }
+
+    #[test]
+    fn preset_plist_is_exported_from_godot_4_3() {
+        assert!(!preset_plist_is_exported((4, 2)));
+        assert!(preset_plist_is_exported((4, 3)));
+        assert!(preset_plist_is_exported((4, 7)));
+        assert!(preset_plist_is_exported((5, 0)));
+        // An unreadable version counts as 4.2, so the key is still injected.
+        assert!(!preset_plist_is_exported((0, 0)));
     }
 
     #[test]
