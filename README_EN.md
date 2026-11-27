@@ -87,13 +87,13 @@ A Rust BLE GDExtension for Godot 4.2+, built on btleplug 0.12.0. It supports sca
 | Platform | Architectures | Minimum | Validation scope and release gaps |
 | --- | --- | --- | --- |
 | Windows | x86_64 | Windows 10 | Native build, Godot loading, and fake-backend tests; physical BLE acceptance is separate |
-| Linux | x86_64 | BlueZ/DBus runtime | Build and Godot loading; physical BlueZ/device acceptance is separate |
+| Linux | x86_64, ARM64 | glibc 2.34, BlueZ/DBus runtime (Raspberry Pi OS 64-bit Bookworm or later) | Builds on pinned Ubuntu 22.04 images, glibc floor check, and Godot loading on both architectures; hardware acceptance on Raspberry Pi 4/5 (see the [validation record](docs/REPAIR_VALIDATION.md)) |
 | macOS | x86_64, ARM64 | macOS 10.15 / 11 | Both architectures build natively on GitHub runners and load with Godot 4.2.2 / 4.6.1; physical BLE acceptance is separate |
 | Android | ARM64, x86_64 | API 23, compileSdk 34 | Both ABIs build and AAR structure is checked; ARM64 hardware BLE and x86_64 emulator acceptance remain outstanding |
 
 This is not a complete hardware certification matrix. Recheck artifact provenance after every source change; see the [validation record](docs/REPAIR_VALIDATION.md) for current evidence. Before distributing the development branch's `addons/gdble`, check `BUILD_INFO.json` and the corresponding platform acceptance record. Asset Library entries should use a tag that has passed release acceptance.
 
-Android ARMv7, iOS, and automatic reconnect are not supported in 0.6.0.
+Android ARMv7, 32-bit ARM Linux (armv7l), iOS, and automatic reconnect are not supported in 0.6.0.
 
 ### Thread Safety
 
@@ -131,12 +131,22 @@ your_project/
         ├── SHA256SUMS
         ├── libgdble.windows.x86_64.dll
         ├── libgdble.linux.x86_64.so
+        ├── libgdble.linux.arm64.so
         ├── libgdble.macos.x86_64.dylib
         ├── libgdble.macos.arm64.dylib
         └── android/
             ├── gdble-release.aar
             └── btleplug-release.aar
 ```
+
+### Raspberry Pi / BlueZ checklist
+
+On Linux, including Raspberry Pi 4/5, confirm the following before scanning:
+
+1. `bluetoothd` is running (`systemctl status bluetooth`).
+2. The user is in the `bluetooth` group, or a D-Bus policy allows `org.bluez`.
+3. Bluetooth is not blocked: run `rfkill unblock bluetooth`.
+4. The OS is 64-bit: `uname -m` prints `aarch64` and `getconf LONG_BIT` prints `64`.
 
 ### Android Permissions and Export
 

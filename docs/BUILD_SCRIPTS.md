@@ -23,8 +23,17 @@ Desktop output names:
 
 - `libgdble.windows.x86_64.dll`
 - `libgdble.linux.x86_64.so`
+- `libgdble.linux.arm64.so`
 - `libgdble.macos.x86_64.dylib`
 - `libgdble.macos.arm64.dylib`
+
+To build natively on a Raspberry Pi (64-bit OS), install the build dependencies, build, and copy the library into the addon:
+
+```bash
+sudo apt install libdbus-1-dev pkg-config libudev-dev
+cargo build --release
+cp target/release/libgdble.so addons/gdble/libgdble.linux.arm64.so
+```
 
 Android is released only as:
 

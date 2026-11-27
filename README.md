@@ -87,13 +87,13 @@
 | 平台 | 架构 | 最低要求 | 验证范围与发行缺口 |
 | --- | --- | --- | --- |
 | Windows | x86_64 | Windows 10 | 原生构建、Godot 加载及假后端测试；真实 BLE 设备流程需另行验收 |
-| Linux | x86_64 | 发行版需提供 BlueZ/DBus | 构建及 Godot 加载；真实 BlueZ/设备流程需另行验收 |
+| Linux | x86_64、ARM64 | glibc 2.34，发行版需提供 BlueZ/DBus 运行时（Raspberry Pi OS 64 位 Bookworm 或更新版本） | 在固定的 Ubuntu 22.04 镜像上构建，通过 glibc 下限检查，两种架构均完成 Godot 加载；Raspberry Pi 4/5 上的硬件验收见[验收记录](docs/REPAIR_VALIDATION.md) |
 | macOS | x86_64、ARM64 | macOS 10.15 / 11 | 两种架构均在 GitHub runner 原生构建，Godot 4.2.2 / 4.6.1 加载通过；真实 BLE 设备流程需另行验收 |
 | Android | ARM64、x86_64 | API 23，compileSdk 34 | 双 ABI 构建及 AAR 结构检查；ARM64 真机 BLE 与 x86_64 模拟器验收待完成 |
 
 上表不代表完整硬件认证。每次修改源码后都必须重新核验产物摘要；最新检查记录见 [修复验收记录](docs/REPAIR_VALIDATION.md)。分发开发分支的 `addons/gdble` 前，应核对 `BUILD_INFO.json` 和对应平台验收记录。Asset Library 应绑定已通过发行验收的 tag。
 
-不支持 Android ARMv7、iOS 和自动重连。Android ARM64 用于真机，x86_64 主要用于模拟器加载测试。
+不支持 Android ARMv7、32 位 ARM Linux（armv7l）、iOS 和自动重连。Android ARM64 用于真机，x86_64 主要用于模拟器加载测试。
 
 ### 线程安全说明
 
@@ -131,12 +131,22 @@ your_project/
         ├── SHA256SUMS
         ├── libgdble.windows.x86_64.dll
         ├── libgdble.linux.x86_64.so
+        ├── libgdble.linux.arm64.so
         ├── libgdble.macos.x86_64.dylib
         ├── libgdble.macos.arm64.dylib
         └── android/
             ├── gdble-release.aar
             └── btleplug-release.aar
 ```
+
+### Raspberry Pi / BlueZ 检查清单
+
+在 Linux（包括 Raspberry Pi 4/5）上，扫描前请确认：
+
+1. `bluetoothd` 正在运行（`systemctl status bluetooth`）。
+2. 当前用户在 `bluetooth` 组中，或 D-Bus 策略允许访问 `org.bluez`。
+3. 蓝牙未被屏蔽：执行 `rfkill unblock bluetooth`。
+4. 操作系统为 64 位：`uname -m` 输出 `aarch64`，且 `getconf LONG_BIT` 输出 `64`。
 
 ### Android 权限与导出
 

@@ -2,7 +2,7 @@
 
 GDBLE releases are two-phase so source, manifests, hashes, and binaries share one commit.
 
-CI and preparation both call `build-addon.yml` to build every platform and upload a validated `assembled-addon`. CI, preparation, and publishing share `smoke-addon.yml`: it loads the same addon bytes on Windows, Linux, Intel macOS, and ARM macOS with both supported Godot versions. Preparation opens the artifact PR only after all eight smoke jobs pass. Ordinary CI stores its artifacts in the workflow run; repository writeback belongs to preparation.
+CI and preparation both call `build-addon.yml` to build every platform and upload a validated `assembled-addon`. CI, preparation, and publishing share `smoke-addon.yml`: it loads the same addon bytes on Windows, Linux x86_64, Linux arm64, Intel macOS, and ARM macOS with both supported Godot versions. Preparation opens the artifact PR only after all ten smoke jobs pass. Ordinary CI stores its artifacts in the workflow run; repository writeback belongs to preparation.
 
 ## Repository prerequisites
 
@@ -29,7 +29,7 @@ git tag v0.6.0 <merged-commit>
 git push origin v0.6.0
 ```
 
-The tag workflow first validates the version and release notes, then validates provenance/hashes/layout and smoke-tests the exact addon on Windows, Linux, and both macOS architectures with Godot 4.2.2 and 4.6.1 before packaging. It creates the GitHub Release with `gdble-v<version>.zip` containing `addons/`, `docs/`, both READMEs, and the license. Missing upload assets fail the job. It never recompiles the extension or writes back to a branch. Runs for the same tag are serialized.
+The tag workflow first validates the version and release notes, then validates provenance/hashes/layout and smoke-tests the exact addon on Windows, Linux (x86_64 and arm64), and both macOS architectures with Godot 4.2.2 and 4.6.1 before packaging. It creates the GitHub Release with `gdble-v<version>.zip` containing `addons/`, `docs/`, both READMEs, and the license. Missing upload assets fail the job. It never recompiles the extension or writes back to a branch. Runs for the same tag are serialized.
 
 Native build metadata embeds version, source commit, source SHA-256, Rust toolchain, target, and test-harness status. Source hashing covers Cargo inputs, Rust code, Android plugin sources/configuration, and addon manifests/helper, using normalized UTF-8/LF bytes. A release commit can differ from the build commit because adding binaries changes Git history; the source digest must still match. `test-harness` builds are rejected.
 
