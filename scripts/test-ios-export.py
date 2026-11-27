@@ -14,15 +14,13 @@ import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 KEY = "NSBluetoothAlwaysUsageDescription"
-KEY_PATTERN = re.compile(r"<key>\s*" + KEY + r"\s*</key>")
-VALUE_PATTERN = re.compile(r"<key>\s*" + KEY + r"\s*</key>\s*<string>(.*?)</string>", re.S)
 PRESET_DESCRIPTION = "Provided by the export preset."
 # The iOS exporter refuses to run without a team ID, even for project-only exports.
 # Nothing is signed, so a dummy value is enough.
@@ -53,9 +51,21 @@ def find_plists(out: Path, platform_name: str) -> list[Path]:
     return sorted(out.glob("**/*-Info.plist"))
 
 
+def usage_values(path: Path) -> list[str]:
+    """The values of the plist's top-level NSBluetoothAlwaysUsageDescription keys.
+
+    Read as XML elements, because plistlib keeps only one of two duplicate keys. As on iOS, only
+    a <key> child of the top-level <dict> whose text is exactly the key counts: whitespace makes
+    another key, and keys in nested dictionaries or comments are not the app's.
+    """
+    top = ET.parse(path).getroot().find("dict")
+    entries = [] if top is None else list(top)
+    return [(entries[index + 1].text or "") if index + 1 < len(entries) else ""
+            for index, entry in enumerate(entries) if entry.tag == "key" and entry.text == KEY]
+
+
 def count_key(plists: list[Path]) -> int:
-    # Counted in the raw XML: a plist parser keeps only one of two duplicate keys.
-    return sum(len(KEY_PATTERN.findall(path.read_text(encoding="utf-8"))) for path in plists)
+    return sum(len(usage_values(path)) for path in plists)
 
 
 def cfg_value(value) -> str:
@@ -189,11 +199,15 @@ def main(argv: list[str] | None = None) -> int:
         if not plists:
             print(f"no exported Info.plist found under {out}")
             return 1
-        for path in plists:
-            print(f"plist: {path.relative_to(out).as_posix()}")
-            for value in VALUE_PATTERN.findall(path.read_text(encoding="utf-8")):
-                print(f"value: {value}")
-        count = count_key(plists)
+        try:
+            for path in plists:
+                print(f"plist: {path.relative_to(out).as_posix()}")
+                for value in usage_values(path):
+                    print(f"value: {value}")
+            count = count_key(plists)
+        except ET.ParseError as error:
+            print(f"unparsable plist: {error}")
+            return 1
         print(f"count={count}")
         if count != (0 if args.platform == "macos" else 1):
             return 1

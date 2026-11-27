@@ -38,9 +38,28 @@ class IosExportHarnessTests(unittest.TestCase):
         self.assertEqual(harness.count_key([path]), 1)
 
     def test_counts_duplicates(self):
-        # plistlib would keep only the last duplicate key, so the count must come from the raw XML.
-        path = self.write("test/test-Info.plist", plist(USAGE + "\t<key> NSBluetoothAlwaysUsageDescription </key><string>Again.</string>\n"))
+        # plistlib would keep only the last duplicate key, so the count must come from the XML elements.
+        path = self.write("test/test-Info.plist", plist(USAGE + "\t<key>NSBluetoothAlwaysUsageDescription</key><string>Again.</string>\n"))
         self.assertEqual(harness.count_key([path]), 2)
+        self.assertEqual(harness.usage_values(path), ["Talks to nearby devices.", "Again."])
+
+    def test_counts_only_exact_top_level_keys(self):
+        # As on iOS: whitespace makes another key, and nested or commented-out keys are not the app's.
+        for body in ("<key> NSBluetoothAlwaysUsageDescription </key><string>x</string>\n",
+                     "<key>Outer</key><dict><key>NSBluetoothAlwaysUsageDescription</key><string>x</string></dict>\n",
+                     "<key>List</key><array><dict><key>NSBluetoothAlwaysUsageDescription</key><string>x</string></dict></array>\n",
+                     "<!-- <key>NSBluetoothAlwaysUsageDescription</key><string>x</string> -->\n",
+                     "<key>Note</key><string>NSBluetoothAlwaysUsageDescription</string>\n",
+                     "<key>NSBluetoothAlwaysUsageDescriptionOld</key><string>x</string>\n"):
+            with self.subTest(body=body):
+                self.assertEqual(harness.count_key([self.write("test/test-Info.plist", plist(body))]), 0)
+        path = self.write("test/test-Info.plist", plist("<key>Outer</key><dict><key>A</key><string>a</string></dict>\n" + USAGE))
+        self.assertEqual(harness.count_key([path]), 1)
+
+    def test_fails_on_an_unparsable_plist(self):
+        code, _, output = self.run_build([], info_plist=plist(USAGE).replace("</dict>", ""))
+        self.assertEqual(code, 1, output)
+        self.assertIn("unparsable plist", output)
 
     def test_finds_plist_in_nested_project(self):
         expected = self.write("test/test-Info.plist", plist(USAGE))
@@ -63,7 +82,8 @@ class IosExportHarnessTests(unittest.TestCase):
             self.assertEqual(harness.main(["--godot", "godot", "--addon", "addon"]), 0)
         self.assertEqual(output.getvalue().strip(), "skipped: not macOS")
 
-    def run_build(self, flags, returncode=0, stdout="** BUILD SUCCEEDED **\n", embed=True, loads="@rpath/libgdble.framework/libgdble"):
+    def run_build(self, flags, returncode=0, stdout="** BUILD SUCCEEDED **\n", embed=True, loads="@rpath/libgdble.framework/libgdble",
+                  info_plist=plist(USAGE)):
         """main() with a faked Godot export, xcodebuild and otool. Returns (exit code, SDKs built, output)."""
         addon = self.write("addon/gdble.gdextension", "").parent
         built = []
@@ -71,7 +91,7 @@ class IosExportHarnessTests(unittest.TestCase):
         def export(godot, project, arguments):
             out = Path(arguments[-1]).parent
             (out / "test").mkdir()
-            (out / "test/test-Info.plist").write_text(plist(USAGE), encoding="utf-8")
+            (out / "test/test-Info.plist").write_text(info_plist, encoding="utf-8")
             (out / "test.xcodeproj").mkdir()
 
         def run_logged(command, timeout, **kwargs):
