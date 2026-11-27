@@ -94,43 +94,14 @@ const EN := {
 	"未连接": "Not connected"
 }
 
-## Per-context overrides; a missing entry falls back to the key (Chinese UI) or EN.
-const EN_CONTEXT := {
-	"log": {
-		"开始扫描": "Scan started",
-		"发送": "Sent"
-	},
-	"flag": {
-		"通知": "Notify"
-	}
-}
-
-## A plain Translation ignores message contexts before Godot 4.4 (TranslationPO),
-## so look messages up in a script-side table through the _get_message override.
-class ContextTranslation extends Translation:
-	var table := {}
-
-	func add(source: String, translated: String, context := "") -> void:
-		table[context + "\u0004" + source] = translated
-
-	func _get_message(source: StringName, context: StringName) -> StringName:
-		return StringName(table.get(str(context) + "\u0004" + str(source), ""))
-
 static var _installed := false
 
 static func install() -> void:
 	if _installed:
 		return
 	_installed = true
-	var translation := ContextTranslation.new()
+	var translation := Translation.new()
 	translation.locale = "en"
 	for source in EN:
-		translation.add(source, EN[source])
-	for context in EN_CONTEXT:
-		for source in EN_CONTEXT[context]:
-			translation.add(source, EN_CONTEXT[context][source], context)
+		translation.add_message(source, EN[source])
 	TranslationServer.add_translation(translation)
-	# A scripted Translation must not outlive the script server at shutdown.
-	var tree := Engine.get_main_loop() as SceneTree
-	if tree:
-		tree.root.tree_exiting.connect(func(): TranslationServer.remove_translation(translation))

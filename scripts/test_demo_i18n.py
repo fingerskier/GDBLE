@@ -10,10 +10,9 @@ CJK = re.compile("[　-〿一-鿿＀-￯]")
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 CALL = re.compile(r"(?<![\w.])(?:tr|TranslationServer\.translate)\(")
 OPENING = re.compile(r"(?<![\w.])(?:tr|TranslationServer\.translate)\(\s*$")
-CLOSING = re.compile(r'^\s*(?:\)|,\s*"(\w+)"\s*\))')
+CLOSING = re.compile(r"^\s*\)")
 CONSTANT = re.compile(r"^\s*const\s+(\w+)\b")
 ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,?\s*$')
-CONTEXT = re.compile(r'^\s*"(\w+)"\s*:\s*\{\s*$')
 PLACEHOLDER = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[sdfxXoc]")
 
 
@@ -82,28 +81,15 @@ def unconsumed_constants(texts: list[str]) -> list[str]:
     return [name for name in names if not any(re.search(r"\b" + name + r"\b", argument) for argument in arguments)]
 
 
-def contexts_used(text: str) -> set[tuple[str, str]]:
-    return {(m.group(2), m.group(1)) for m in re.finditer(r'\btr\("((?:[^"\\\n]|\\.)*)",\s*"(\w+)"\)', text)}
-
-
 def literals() -> set[str]:
     return {literal for path in sources() for line in path.read_text(encoding="utf-8").splitlines() for literal in LITERAL.findall(line) if CJK.search(literal)}
 
 
-def english() -> dict[tuple[str, str], str]:
-    """Entries of i18n.gd keyed by (context, source); the context is "" for EN."""
+def english() -> dict[str, str]:
     path = DEBUGGER / "i18n.gd"
     if not path.is_file():
         return {}
-    table, context, nested = {}, "", False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("const EN_CONTEXT"):
-            nested = True
-        elif nested and (m := CONTEXT.match(line)):
-            context = m.group(1)
-        elif (m := ENTRY.match(line)):
-            table[(context if nested else "", m.group(1))] = m.group(2)
-    return table
+    return {m.group(1): m.group(2) for m in map(ENTRY.match, path.read_text(encoding="utf-8").splitlines()) if m}
 
 
 def placeholders(text: str) -> Counter:
@@ -120,27 +106,16 @@ class DemoI18nTests(unittest.TestCase):
     def test_every_literal_has_english(self):
         table = english()
         self.assertTrue(table, "demo/debugger/i18n.gd has no EN entries")
-        base = {key for context, key in table if context == ""}
-        self.assertEqual([], sorted(literals() - base))
-        used = {pair for path in sources() for pair in contexts_used(path.read_text(encoding="utf-8"))}
-        self.assertEqual([], sorted(pair for pair in used if pair not in table))
-        self.assertEqual([], sorted(key for context, key in table if context and key not in base))
+        self.assertEqual([], sorted(literals() - table.keys()))
 
     def test_english_has_no_cjk(self):
         self.assertEqual([], [key for key, value in english().items() if CJK.search(value)])
 
     def test_placeholders_match(self):
-        self.assertEqual([], [key for key, value in english().items() if placeholders(key[1]) != placeholders(value)])
+        self.assertEqual([], [key for key, value in english().items() if placeholders(key) != placeholders(value)])
 
     def test_title_is_pinned(self):
-        self.assertEqual("GDBLE Debugger", english().get(("", "GDBLE 调试工具")))
-
-    def test_contexts_are_defined(self):
-        table = english()
-        self.assertEqual("Scan started", table.get(("log", "开始扫描")))
-        self.assertEqual("Sent", table.get(("log", "发送")))
-        self.assertEqual("Notify", table.get(("flag", "通知")))
-
+        self.assertEqual("GDBLE Debugger", english().get("GDBLE 调试工具"))
 
 class CheckerFixtureTests(unittest.TestCase):
     """The checker itself must reject partial wrappers and accept correct forms."""
@@ -170,8 +145,7 @@ class CheckerFixtureTests(unittest.TestCase):
         good = [
             'x = tr("停止扫描") if x else tr("开始扫描")',
             'x = tr("%s失败：%s%s") % [a, b, tr("；请重新订阅")]',
-            'x = tr("通知", "flag")',
-            'x = {"read": tr("读"), "notify": tr("通知", "flag")}[p]',
+                        'x = {"read": tr("读"), "notify": tr("通知")}[p]',
             'x = TranslationServer.translate("%d 字节") % [n]',
             'x = tr("服务  ") + str(u)',
         ]

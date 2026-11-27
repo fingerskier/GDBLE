@@ -24,7 +24,9 @@ var _dirty := true
 func _ready() -> void:
 	I18n.install()
 	# The engine sets the window title before this scene exists, so translate it here.
-	get_window().title = tr("GDBLE 调试工具")
+	# An app embedding the debugger (current scene is not this node) keeps its own title.
+	if get_tree().current_scene == null or get_tree().current_scene == self:
+		get_window().title = tr("GDBLE 调试工具")
 	if OS.get_name() == "Android":
 		# Keep controls close to density-independent pixels on high-DPI phones.
 		get_window().content_scale_factor = maxf(1.0, DisplayServer.screen_get_dpi() / 160.0)

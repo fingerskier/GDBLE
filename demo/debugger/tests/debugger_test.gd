@@ -337,9 +337,6 @@ func _english_check() -> void:
 	var title: Label = english_view.find_children("*", "Label", true, false).filter(func(label): return label.text.begins_with("GDBLE"))[0]
 	assert(title.text == "GDBLE Debugger")
 	assert(root.title == "GDBLE Debugger")
-	assert(TranslationServer.translate("开始扫描", "log") == "Scan started")
-	assert(TranslationServer.translate("发送", "log") == "Sent")
-	assert(TranslationServer.translate("通知", "flag") == "Notify")
 	assert(TranslationServer.translate("通知") == "Notification")
 	assert(TranslationServer.translate("开始扫描") == "Start scan")
 	english_view.queue_free()

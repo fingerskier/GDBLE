@@ -140,7 +140,7 @@ func refresh() -> void:
 					var flags := PackedStringArray()
 					for property in ["read", "write", "write_without_response", "notify", "indicate"]:
 						if props.get(property, false):
-							flags.append({"read": tr("读"), "write": tr("写"), "write_without_response": tr("无响应写"), "notify": tr("通知", "flag"), "indicate": tr("指示")}[property])
+							flags.append({"read": tr("读"), "write": tr("写"), "write_without_response": tr("无响应写"), "notify": tr("通知"), "indicate": tr("指示")}[property])
 					item.set_text(0, "%s\n%s" % [characteristic.uuid, " · ".join(flags)])
 					item.set_custom_minimum_height(52)
 					item.set_tooltip_text(0, item.get_text(0))
