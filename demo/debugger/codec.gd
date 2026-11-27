@@ -10,10 +10,10 @@ static func encode(value: String, format: String) -> Dictionary:
 		if code in [9, 10, 11, 12, 13, 32, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000] or (code >= 0x2000 and code <= 0x200A):
 			continue
 		if not character.to_lower() in "0123456789abcdef":
-			return {"ok": false, "data": PackedByteArray(), "error": "HEX 只能包含 0–9、A–F 和空白分隔符"}
+			return {"ok": false, "data": PackedByteArray(), "error": TranslationServer.translate("HEX 只能包含 0–9、A–F 和空白分隔符")}
 		compact += character
 	if compact.length() % 2:
-		return {"ok": false, "data": PackedByteArray(), "error": "HEX 每个字节需要两位，请补全最后一个字节"}
+		return {"ok": false, "data": PackedByteArray(), "error": TranslationServer.translate("HEX 每个字节需要两位，请补全最后一个字节")}
 	return {"ok": true, "data": compact.hex_decode(), "error": ""}
 
 static func hex(data: PackedByteArray) -> String:
@@ -65,4 +65,4 @@ static func utf8(data: PackedByteArray) -> String:
 	return output
 
 static func describe(data: PackedByteArray) -> String:
-	return "%d 字节\nHEX  %s\nUTF-8  %s" % [data.size(), hex(data), utf8(data)]
+	return TranslationServer.translate("%d 字节\nHEX  %s\nUTF-8  %s") % [data.size(), hex(data), utf8(data)]

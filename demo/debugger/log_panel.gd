@@ -10,7 +10,7 @@ var _rendered := ""
 
 func setup(value) -> void:
 	controller = value
-	name = "日志"
+	name = tr("日志")
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var body = UI.column()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -19,13 +19,13 @@ func setup(value) -> void:
 	var filters = UI.row()
 	body.add_child(filters)
 	scope = OptionButton.new()
-	scope.add_item("全部设备")
-	scope.add_item("当前设备")
+	scope.add_item(tr("全部设备"))
+	scope.add_item(tr("当前设备"))
 	scope.custom_minimum_size.y = 40
 	scope.item_selected.connect(func(_index): refresh())
 	filters.add_child(scope)
 	errors = CheckBox.new()
-	errors.text = "仅错误"
+	errors.text = tr("仅错误")
 	errors.toggled.connect(func(_on): refresh())
 	filters.add_child(errors)
 	var actions = UI.row()
@@ -33,8 +33,8 @@ func setup(value) -> void:
 	count = UI.label("")
 	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(count)
-	actions.add_child(UI.button("复制", func(): DisplayServer.clipboard_set(visible_content())))
-	actions.add_child(UI.button("清空", _clear))
+	actions.add_child(UI.button(tr("复制"), func(): DisplayServer.clipboard_set(visible_content())))
+	actions.add_child(UI.button(tr("清空"), _clear))
 	output = TextEdit.new()
 	output.editable = false
 	output.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
@@ -71,4 +71,4 @@ func refresh() -> void:
 		output.set_deferred("scroll_vertical", float(output.get_line_count()))
 	else:
 		output.scroll_vertical = position
-	count.text = "%d / 2000 条" % controller.logs.entries.size()
+	count.text = tr("%d / 2000 条") % controller.logs.entries.size()

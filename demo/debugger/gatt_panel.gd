@@ -20,17 +20,17 @@ var _address := ""
 
 func setup(value) -> void:
 	controller = value
-	name = "调试"
+	name = tr("调试")
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var body = UI.column()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(body)
 	var heading = UI.row()
 	body.add_child(heading)
-	var title = UI.label("GATT 服务与特征", 20)
+	var title = UI.label(tr("GATT 服务与特征"), 20)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
-	discover = UI.button("重新发现", func(): controller.discover())
+	discover = UI.button(tr("重新发现"), func(): controller.discover())
 	heading.add_child(discover)
 	tree = Tree.new()
 	tree.hide_root = true
@@ -45,12 +45,12 @@ func setup(value) -> void:
 	body.add_child(selection)
 	var actions = UI.row()
 	body.add_child(actions)
-	read_button = UI.button("读取", func(): controller.read())
-	subscribe_button = UI.button("订阅通知", func(): controller.toggle_subscription())
+	read_button = UI.button(tr("读取"), func(): controller.read())
+	subscribe_button = UI.button(tr("订阅通知"), func(): controller.toggle_subscription())
 	for button in [read_button, subscribe_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		actions.add_child(button)
-	body.add_child(UI.label("发送数据"))
+	body.add_child(UI.label(tr("发送数据")))
 	var options = UI.row()
 	body.add_child(options)
 	format = OptionButton.new()
@@ -60,13 +60,13 @@ func setup(value) -> void:
 	format.item_selected.connect(_format_changed)
 	options.add_child(format)
 	mode = OptionButton.new()
-	mode.add_item("有响应写入")
-	mode.add_item("无响应写入")
+	mode.add_item(tr("有响应写入"))
+	mode.add_item(tr("无响应写入"))
 	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode.item_selected.connect(_mode_changed)
 	options.add_child(mode)
 	input = TextEdit.new()
-	input.placeholder_text = "输入 HEX（如 01 AF 20）或 UTF-8 文本"
+	input.placeholder_text = tr("输入 HEX（如 01 AF 20）或 UTF-8 文本")
 	input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	input.custom_minimum_size.y = 84
 	input.text_changed.connect(_input_changed)
@@ -74,9 +74,9 @@ func setup(value) -> void:
 	validation = UI.label("")
 	validation.add_theme_color_override("font_color", Color("ffbf91"))
 	body.add_child(validation)
-	send = UI.button("发送", _send)
+	send = UI.button(tr("发送"), _send)
 	body.add_child(send)
-	body.add_child(UI.label("当前特征 · 最近收发"))
+	body.add_child(UI.label(tr("当前特征 · 最近收发")))
 	latest = _display(135)
 	body.add_child(latest)
 
@@ -116,7 +116,7 @@ func _send() -> void:
 func _validate() -> void:
 	var session = controller.current()
 	var result := Codec.encode(input.text, session.format if session else "HEX")
-	validation.text = result.error if not result.ok else "%d 字节" % result.data.size()
+	validation.text = result.error if not result.ok else tr("%d 字节") % result.data.size()
 	var props: Dictionary = session.properties() if session else {}
 	send.disabled = not controller._available(session) or not result.ok or not (props.get("write", false) or props.get("write_without_response", false))
 
@@ -131,7 +131,7 @@ func refresh() -> void:
 		if session:
 			for service in session.services:
 				var parent := tree.create_item(root)
-				parent.set_text(0, "服务  " + str(service.uuid))
+				parent.set_text(0, tr("服务  ") + str(service.uuid))
 				parent.set_selectable(0, false)
 				parent.set_tooltip_text(0, str(service.uuid))
 				for characteristic in service.get("characteristics", []):
@@ -140,7 +140,7 @@ func refresh() -> void:
 					var flags := PackedStringArray()
 					for property in ["read", "write", "write_without_response", "notify", "indicate"]:
 						if props.get(property, false):
-							flags.append({"read": "读", "write": "写", "write_without_response": "无响应写", "notify": "通知", "indicate": "指示"}[property])
+							flags.append({"read": tr("读"), "write": tr("写"), "write_without_response": tr("无响应写"), "notify": tr("通知"), "indicate": tr("指示")}[property])
 					item.set_text(0, "%s\n%s" % [characteristic.uuid, " · ".join(flags)])
 					item.set_custom_minimum_height(52)
 					item.set_tooltip_text(0, item.get_text(0))
@@ -156,7 +156,7 @@ func refresh() -> void:
 	discover.disabled = not available
 	read_button.disabled = not available or not props.get("read", false)
 	var subscribed: bool = session != null and session.subscriptions.has(session.key(session.service_uuid, session.characteristic_uuid))
-	subscribe_button.text = "取消订阅" if subscribed else "订阅通知"
+	subscribe_button.text = tr("取消订阅") if subscribed else tr("订阅通知")
 	subscribe_button.disabled = not available or not (props.get("notify", false) or props.get("indicate", false))
 	mode.set_item_disabled(0, not props.get("write", false))
 	mode.set_item_disabled(1, not props.get("write_without_response", false))
@@ -165,13 +165,13 @@ func refresh() -> void:
 	input.editable = session != null
 	format.disabled = session == null
 	if session == null:
-		selection.text = "请扫描并选择设备，再连接以发现服务"
+		selection.text = tr("请扫描并选择设备，再连接以发现服务")
 	elif not session.connected:
-		selection.text = "设备尚未连接，请在设备列表连接"
+		selection.text = tr("设备尚未连接，请在设备列表连接")
 	elif session.characteristic_uuid.is_empty():
-		selection.text = "请选择一个特征；服务失效时可点击重新发现"
+		selection.text = tr("请选择一个特征；服务失效时可点击重新发现")
 	else:
-		selection.text = "服务  %s\n特征  %s" % [session.service_uuid, session.characteristic_uuid]
-	latest.text = session.latest.get(session.key(session.service_uuid, session.characteristic_uuid), "尚无数据；读取、发送或订阅后显示") if session else "尚无数据"
+		selection.text = tr("服务  %s\n特征  %s") % [session.service_uuid, session.characteristic_uuid]
+	latest.text = session.latest.get(session.key(session.service_uuid, session.characteristic_uuid), tr("尚无数据；读取、发送或订阅后显示")) if session else tr("尚无数据")
 	_validate()
 	_syncing = false

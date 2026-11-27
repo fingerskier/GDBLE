@@ -6,6 +6,7 @@ const UI = preload("res://debugger/ui.gd")
 const DevicePanel = preload("res://debugger/device_panel.gd")
 const GattPanel = preload("res://debugger/gatt_panel.gd")
 const LogPanel = preload("res://debugger/log_panel.gd")
+const I18n = preload("res://debugger/i18n.gd")
 
 var controller
 var devices
@@ -21,6 +22,7 @@ var narrow := false
 var _dirty := true
 
 func _ready() -> void:
+	I18n.install()
 	if OS.get_name() == "Android":
 		# Keep controls close to density-independent pixels on high-DPI phones.
 		get_window().content_scale_factor = maxf(1.0, DisplayServer.screen_get_dpi() / 160.0)
@@ -39,10 +41,10 @@ func _ready() -> void:
 	margin.add_child(body)
 	var heading = UI.row()
 	body.add_child(heading)
-	var title = UI.label("GDBLE 调试工具", 22)
+	var title = UI.label(tr("GDBLE 调试工具"), 22)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
-	retry = UI.button("重试初始化", func(): controller.retry_initialize())
+	retry = UI.button(tr("重试初始化"), func(): controller.retry_initialize())
 	heading.add_child(retry)
 	status_label = UI.label("")
 	body.add_child(status_label)
@@ -112,7 +114,7 @@ func refresh() -> void:
 	retry.disabled = controller.initializing
 	retry.visible = not controller.ready_for_ble
 	var session = controller.current()
-	current_label.text = "当前设备：%s · %s · %s" % [session.name, session.address, session.state] if session else "当前设备：未选择"
+	current_label.text = tr("当前设备：%s · %s · %s") % [session.name, session.address, session.state] if session else tr("当前设备：未选择")
 	devices.refresh()
 	gatt.refresh()
 	logs.refresh()

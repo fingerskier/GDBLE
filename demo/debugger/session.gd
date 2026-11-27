@@ -2,10 +2,10 @@ extends RefCounted
 ## All mutable state belongs to one normalized device identity.
 
 var address := ""
-var name := "未命名设备"
+var name := tr("未命名设备")
 var rssi = null
 var device
-var state := "未连接"
+var state := tr("未连接")
 var connected := false
 var services: Array = []
 var service_uuid := ""
@@ -49,6 +49,6 @@ func invalidate_gatt() -> void:
 
 func disconnected() -> void:
 	connected = false
-	state = "未连接"
+	state = tr("未连接")
 	invalidate_gatt()
 	pending.clear()

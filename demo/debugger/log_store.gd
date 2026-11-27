@@ -21,5 +21,5 @@ func clear_scope(address := "", errors_only := false) -> void:
 func content(address := "", errors_only := false) -> String:
 	var lines := PackedStringArray()
 	for entry in visible(address, errors_only):
-		lines.append("%s  %s  %s\n%s" % [entry.time, "错误" if entry.error else "信息", entry.address if not entry.address.is_empty() else "适配器", entry.message])
+		lines.append("%s  %s  %s\n%s" % [entry.time, tr("错误") if entry.error else tr("信息"), entry.address if not entry.address.is_empty() else tr("适配器"), entry.message])
 	return "\n\n".join(lines)

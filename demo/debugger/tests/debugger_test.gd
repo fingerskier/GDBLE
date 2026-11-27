@@ -22,6 +22,7 @@ func tick() -> void:
 	await process_frame
 
 func _run() -> void:
+	TranslationServer.set_locale("zh")
 	create_timer(20.0).timeout.connect(func(): push_error("Debugger test timeout"); quit(1))
 	await _native_and_permission_checks()
 	manager = Fakes.Manager.new()
@@ -235,6 +236,7 @@ func _run() -> void:
 	view = null
 	controller.queue_free()
 	await process_frame
+	await _english_check()
 	print("GDBLE debugger test passed.")
 	quit(0)
 
@@ -320,3 +322,19 @@ func _layouts() -> void:
 		root.get_texture().get_image().save_png(destination.path_join("360x800-permission.png"))
 	assert(view.retry.is_visible_in_tree() and view.retry.get_global_rect().end.x <= 360, "Retry outside viewport: %s" % view.retry.get_global_rect())
 	assert(view.status_label.get_global_rect().end.x <= 360)
+
+func _english_check() -> void:
+	TranslationServer.set_locale("en")
+	var english_controller = Controller.new()
+	root.add_child(english_controller)
+	english_controller.configure(Fakes.Manager.new(), false, func(device): return device)
+	var english_view = load("res://node_2d.tscn").instantiate()
+	english_view.controller = english_controller
+	root.add_child(english_view)
+	await process_frame
+	await process_frame
+	var title: Label = english_view.find_children("*", "Label", true, false).filter(func(label): return label.text.begins_with("GDBLE"))[0]
+	assert(title.text == "GDBLE Debugger")
+	english_view.queue_free()
+	english_controller.queue_free()
+	TranslationServer.set_locale("zh")
