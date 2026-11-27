@@ -225,7 +225,7 @@ func _manager_event(event: Dictionary) -> void:
 		if phase == "started":
 			scanning = true
 			scan_pending = false
-			_log("", tr("开始扫描"))
+			_log("", tr("开始扫描", "log"))
 		elif phase == "progress" and event.get("data") is Dictionary:
 			_upsert(event.data)
 		elif event.get("terminal", false):
@@ -304,7 +304,7 @@ func _device_event(event: Dictionary, address: String) -> void:
 	elif (operation == "read" and phase == "succeeded") or (operation == "notification" and phase == "received" and session.connected and ready_for_ble) or (operation == "write" and phase == "succeeded"):
 		var data: PackedByteArray = request.get("data", PackedByteArray()) if operation == "write" else event.get("data", PackedByteArray())
 		var time := Time.get_datetime_string_from_system().replace("T", " ")
-		var description := "%s\n%s / %s\n%s" % [{"read": tr("读取"), "write": tr("发送"), "notification": tr("通知")}[operation], service, characteristic, Codec.describe(data)]
+		var description := "%s\n%s / %s\n%s" % [{"read": tr("读取"), "write": tr("发送", "log"), "notification": tr("通知")}[operation], service, characteristic, Codec.describe(data)]
 		session.latest[key] = time + "  " + description
 		_log(address, description)
 	changed.emit("session", address)

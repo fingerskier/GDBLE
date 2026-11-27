@@ -24,13 +24,13 @@ const EN := {
 	"GDBLE 扩展未加载，请检查插件安装并重新启动": "GDBLE extension not loaded; check the plugin installation and restart",
 	"正在检查权限并初始化蓝牙…": "Checking permissions and initializing Bluetooth...",
 	"蓝牙已就绪": "Bluetooth ready",
-	"权限未授予：%s。请授权后点击重试；永久拒绝时请到系统设置开启。": "Permissions not granted: %s. Grant them and tap Retry; if permanently denied, enable them in system settings.",
+	"权限未授予：%s。请授权后点击重试；永久拒绝时请到系统设置开启。": "Permissions not granted: %s. Grant them and tap Retry initialization; if permanently denied, enable them in system settings.",
 	"无法获取设备，请重新扫描": "Could not get the device; please scan again",
 	"请先连接设备并等待当前操作结束": "Connect a device first and wait for the current operation to finish",
 	"该特征不支持写入": "This characteristic does not support writing",
 	"连接中…": "Connecting...",
 	"断开中…": "Disconnecting...",
-	"蓝牙已就绪 · 点击扫描查找设备": "Bluetooth ready · tap Scan to find devices",
+	"蓝牙已就绪 · 点击扫描查找设备": "Bluetooth ready · tap Start scan to find devices",
 	"蓝牙不可用：%s。检查蓝牙开关、权限后重试。": "Bluetooth unavailable: %s. Check the Bluetooth switch and permissions, then retry.",
 	"适配器状态已变化，请点击重试初始化": "Adapter state changed; tap Retry initialization",
 	"扫描状态异常：": "Scan state error: ",
@@ -59,7 +59,7 @@ const EN := {
 	"RSSI 未知": "RSSI unknown",
 	"%d 台设备 · 已连接 %d 台": "%d devices · %d connected",
 	"正在扫描，等待附近设备广播…": "Scanning, waiting for nearby devices to advertise...",
-	"点击扫描查找附近的 BLE 设备": "Tap Scan to find nearby BLE devices",
+	"点击扫描查找附近的 BLE 设备": "Tap Start scan to find nearby BLE devices",
 	"停止扫描": "Stop scan",
 	"正在停止…": "Stopping...",
 	"扫描启动中…": "Starting scan...",
@@ -94,14 +94,43 @@ const EN := {
 	"未连接": "Not connected"
 }
 
+## Per-context overrides; a missing entry falls back to the key (Chinese UI) or EN.
+const EN_CONTEXT := {
+	"log": {
+		"开始扫描": "Scan started",
+		"发送": "Sent"
+	},
+	"flag": {
+		"通知": "Notify"
+	}
+}
+
+## A plain Translation ignores message contexts before Godot 4.4 (TranslationPO),
+## so look messages up in a script-side table through the _get_message override.
+class ContextTranslation extends Translation:
+	var table := {}
+
+	func add(source: String, translated: String, context := "") -> void:
+		table[context + "\u0004" + source] = translated
+
+	func _get_message(source: StringName, context: StringName) -> StringName:
+		return StringName(table.get(str(context) + "\u0004" + str(source), ""))
+
 static var _installed := false
 
 static func install() -> void:
 	if _installed:
 		return
 	_installed = true
-	var translation := Translation.new()
+	var translation := ContextTranslation.new()
 	translation.locale = "en"
 	for source in EN:
-		translation.add_message(source, EN[source])
+		translation.add(source, EN[source])
+	for context in EN_CONTEXT:
+		for source in EN_CONTEXT[context]:
+			translation.add(source, EN_CONTEXT[context][source], context)
 	TranslationServer.add_translation(translation)
+	# A scripted Translation must not outlive the script server at shutdown.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.root.tree_exiting.connect(func(): TranslationServer.remove_translation(translation))
