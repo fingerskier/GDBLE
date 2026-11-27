@@ -1,12 +1,19 @@
 """Check that every Chinese UI literal in the demo debugger has an English translation.
 
-The checker is a lint, not a GDScript parser. Known limitations, deliberately not fixed: a redundant
-grouping such as tr(("…")) and a backslash-newline continuation inside a translation argument are
-reported as untranslated. Both are false positives that fail loudly, never silent passes.
-
 Every read of a constant that holds Chinese text (CONST, CONST.get(...) or CONST[...]) must be the
 entire first argument of tr(), self.tr() or TranslationServer.translate(): translate the constant's
-value first, then concatenate or format.
+value first, then concatenate or format. A qualified read (self.NAME, Controller.NAME, a.b.NAME) is
+a read too, in any scanned file, and is checked as a whole.
+
+Known limitations, none of them implemented:
+- redundant grouping, tr(("...")), fails loudly;
+- a backslash-newline continuation fails loudly;
+- aliasing is not followed: a constant copied into a variable or passed to a helper
+  (var labels := OPERATION_LABELS) is not seen;
+- dynamic or reflective access (get("OPERATION_LABELS"), get_script().get_script_constant_map())
+  is invisible;
+- a project-specific wrapper that calls tr() internally is not recognised as a translation call.
+The checker is a lint, not a GDScript parser, and code review remains the backstop.
 """
 from collections import Counter
 from pathlib import Path
@@ -168,7 +175,7 @@ def unconsumed_constants(texts: list[str]) -> list[str]:
         for code, _ in scanned:
             declared = [(start, end) for other, start, end in constants(code) if other == name]
             arguments = translation_arguments(code)
-            for read in re.finditer(rf"(?<![\w])(?<!\.){name}\b", code):
+            for read in re.finditer(rf"(?<!\w)(?:[A-Za-z_]\w*\s*\.\s*)*{name}\b", code):
                 if any(start <= read.start() < end for start, end in declared):
                     continue
                 reads += 1
@@ -266,6 +273,18 @@ class CheckerFixtureTests(unittest.TestCase):
             body = f'var a := tr(OPERATION_LABELS[op])\nvar b := tr({argument})\n'
             self.assertEqual(["OPERATION_LABELS"], unconsumed_constants([self.OPERATION + body]), argument)
 
+    def test_qualified_reads_are_validated(self):
+        good = 'var a := tr(OPERATION_LABELS[op])\n'
+        for read in ['Controller.OPERATION_LABELS["read"]', 'self.OPERATION_LABELS.get(op)',
+                     'tr(self.OPERATION_LABELS.get(op, op) + ":")', 'a.b.OPERATION_LABELS[op]']:
+            self.assertEqual(["OPERATION_LABELS"], unconsumed_constants([self.OPERATION + good + f"var b := {read}\n"]), read)
+
+    def test_cross_file_qualified_read_fails(self):
+        other = 'const Controller = preload("res://debugger/controller.gd")\nvar a := Controller.OPERATION_LABELS["read"]\n'
+        self.assertEqual(["OPERATION_LABELS"], unconsumed_constants([self.OPERATION + "var a := tr(OPERATION_LABELS[op])\n", other]))
+        fixed = other.replace('var a := Controller.OPERATION_LABELS["read"]', 'var a := tr(Controller.OPERATION_LABELS["read"])')
+        self.assertEqual([], unconsumed_constants([self.OPERATION, fixed]))
+
     def test_correct_forms_pass(self):
         good = [
             'x = tr("停止扫描") if x else tr("开始扫描")',
@@ -278,7 +297,8 @@ class CheckerFixtureTests(unittest.TestCase):
             self.assertEqual([], untranslated_literals(line + "\n"), line)
         for body in ['_log(tr(OPERATION_LABELS.get(op, op)))', 'x = tr(OPERATION_LABELS[op])',
                      'x = tr(OPERATION_LABELS)', 'x = tr(\n\tOPERATION_LABELS.get(op, op)\n) + ":"',
-                     'x = tr(OPERATION_LABELS.get(op, op) , 1)']:
+                     'x = tr(OPERATION_LABELS.get(op, op) , 1)',
+                     'x = tr(self.OPERATION_LABELS.get(op, op))', 'x = tr(Controller.OPERATION_LABELS["read"])']:
             self.assertEqual([], unconsumed_constants([self.OPERATION + body + "\n"]), body)
 
     def test_comment_does_not_consume_constant(self):
