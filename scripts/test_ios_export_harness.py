@@ -63,8 +63,10 @@ class IosExportHarnessTests(unittest.TestCase):
             self.assertEqual(harness.main(["--godot", "godot", "--addon", "addon"]), 0)
         self.assertEqual(output.getvalue().strip(), "skipped: not macOS")
 
-    def test_build_gates_on_the_device_and_build_sim_adds_the_simulator(self):
+    def run_build(self, flags, returncode=0, stdout="** BUILD SUCCEEDED **\n", embed=True, loads="@rpath/libgdble.framework/libgdble"):
+        """main() with a faked Godot export, xcodebuild and otool. Returns (exit code, SDKs built, output)."""
         addon = self.write("addon/gdble.gdextension", "").parent
+        built = []
 
         def export(godot, project, arguments):
             out = Path(arguments[-1]).parent
@@ -72,28 +74,64 @@ class IosExportHarnessTests(unittest.TestCase):
             (out / "test/test-Info.plist").write_text(plist(USAGE), encoding="utf-8")
             (out / "test.xcodeproj").mkdir()
 
+        def run_logged(command, timeout, **kwargs):
+            if command[0] == "otool":
+                return subprocess.CompletedProcess(command, 0, f"{command[-1]}:\n\t{loads} (compatibility version 0.0.0)\n", "")
+            self.assertEqual(command[0], "xcodebuild")
+            self.assertIn("ARCHS=arm64", command)
+            sdk = command[command.index("-sdk") + 1]
+            built.append(sdk)
+            app = Path(command[command.index("-derivedDataPath") + 1]) / f"Build/Products/Debug-{sdk}/test.app"
+            app.mkdir(parents=True)
+            (app / "test").write_bytes(b"app")
+            if embed:
+                (app / "Frameworks/libgdble.framework").mkdir(parents=True)
+                (app / "Frameworks/libgdble.framework/libgdble").write_bytes(b"library")
+            return subprocess.CompletedProcess(command, returncode, stdout, "")
+
+        output = io.StringIO()
+        with patch.object(harness.platform, "system", return_value="Darwin"), \
+                patch.object(harness, "resolve_executable", side_effect=lambda requested: requested), \
+                patch.object(harness, "run_godot", side_effect=export), \
+                patch.object(harness, "run_logged", side_effect=run_logged), \
+                contextlib.redirect_stdout(output):
+            code = harness.main(["--godot", "godot", "--addon", str(addon), *flags])
+        return code, built, output.getvalue()
+
+    def test_build_gates_on_the_device_and_build_sim_adds_the_simulator(self):
         for flags, expected in ((["--build"], ["iphoneos"]), (["--build-sim"], ["iphonesimulator"]),
                                 (["--build", "--build-sim"], ["iphoneos", "iphonesimulator"])):
-            built = []
+            code, built, output = self.run_build(flags)
+            self.assertEqual((code, built), (0, expected), output)
+            self.assertEqual(output.count("loads @rpath/libgdble.framework/libgdble"), len(expected), output)
 
-            def xcodebuild(command, timeout, **kwargs):
-                self.assertIn("ARCHS=arm64", command)
-                built.append(command[command.index("-sdk") + 1])
-                return subprocess.CompletedProcess(command, 0, "** BUILD SUCCEEDED **\n", "")
+    def test_build_fails_when_xcodebuild_exits_non_zero(self):
+        code, _, output = self.run_build(["--build"], returncode=65)
+        self.assertEqual(code, 1, output)
 
-            with patch.object(harness.platform, "system", return_value="Darwin"), \
-                    patch.object(harness, "resolve_executable", side_effect=lambda requested: requested), \
-                    patch.object(harness, "run_godot", side_effect=export), \
-                    patch.object(harness, "run_logged", side_effect=xcodebuild), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(harness.main(["--godot", "godot", "--addon", str(addon), *flags]), 0)
-            self.assertEqual(built, expected, flags)
+    def test_build_fails_without_build_succeeded(self):
+        code, _, output = self.run_build(["--build"], stdout="Build log without the success line.\n")
+        self.assertEqual(code, 1, output)
+
+    def test_build_fails_when_the_app_does_not_embed_gdble(self):
+        # BUILD SUCCEEDED also holds for a project without GDBLE.
+        code, _, output = self.run_build(["--build"], embed=False)
+        self.assertEqual(code, 1, output)
+
+    def test_build_fails_when_the_app_does_not_load_gdble(self):
+        code, _, output = self.run_build(["--build"], loads="@rpath/libother.framework/libother")
+        self.assertEqual(code, 1, output)
 
     def test_build_flags_apply_to_ios_only(self):
-        with patch.object(harness.platform, "system", return_value="Darwin"), contextlib.redirect_stderr(io.StringIO()):
+        # Checked before the macOS-only skip, so the rule holds on every OS.
+        for system in ("Linux", "Darwin"):
             for flag in ("--build", "--build-sim", "--preset-key"):
-                with self.assertRaises(SystemExit, msg=flag):
+                errors = io.StringIO()
+                with patch.object(harness.platform, "system", return_value=system), \
+                        contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
                     harness.main(["--godot", "godot", "--addon", "addon", "--platform", "macos", flag])
+                self.assertEqual(raised.exception.code, 2, (system, flag))
+                self.assertIn("apply to iOS exports only", errors.getvalue(), (system, flag))
 
 
 if __name__ == "__main__":

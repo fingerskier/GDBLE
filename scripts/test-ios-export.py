@@ -2,8 +2,9 @@
 
 An iOS export must contain the key exactly once, whether GDBLE injects it or the preset
 already has it (--preset-key). A macOS export (--platform macos) must not contain it.
---build then compiles the exported Xcode project for the device, unsigned, which proves
-libgdble.ios.xcframework links into Godot's iOS template. --build-sim compiles it for the
+--build then compiles the exported Xcode project for the device, unsigned, and checks that
+the app embeds libgdble.framework and its executable loads it. That proves
+libgdble.ios.xcframework links into Godot's iOS template. --build-sim does the same for the
 arm64 simulator. That needs a custom export template: the simulator libgodot in Godot's
 official iOS templates is x86_64-only, so no arm64 simulator app links against it.
 Runs on macOS only; elsewhere it prints "skipped: not macOS" and exits 0.
@@ -28,6 +29,8 @@ PRESET_DESCRIPTION = "Provided by the export preset."
 TEAM_ID = "ABCDE12345"
 BUNDLE_ID = "org.gdble.exporttest"
 DEVICE_SDK, SIMULATOR_SDK = "iphoneos", "iphonesimulator"
+EMBEDDED_FRAMEWORK = "Frameworks/libgdble.framework/libgdble"
+LINKED_FRAMEWORK = "@rpath/libgdble.framework/libgdble"
 # Godot 4.2's iOS exporter derives the app icons from the project icon and fails without one.
 PROJECT = """config_version=5
 
@@ -111,23 +114,42 @@ def run_godot(godot: str, project: Path, arguments: list[str]) -> None:
         raise SystemExit(f"Godot failed (exit {result.returncode}): {' '.join(arguments)}")
 
 
-def build(out: Path, sdks: list[str]) -> bool:
+def build(out: Path, sdks: list[str], derived_data: Path) -> bool:
     projects = sorted(out.glob("*.xcodeproj"))
     if len(projects) != 1:
         print(f"expected one .xcodeproj in {out}, found {len(projects)}")
         return False
+    project = projects[0]
     succeeded = True
     for sdk in sdks:
-        command = ["xcodebuild", "-project", str(projects[0]), "-configuration", "Debug", "-sdk", sdk,
-                   "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "build"]
+        # -derivedDataPath, which xcodebuild accepts only with -scheme, gives the app a fixed path
+        # and keeps the build out of ~/Library/Developer/Xcode/DerivedData.
+        command = ["xcodebuild", "-project", str(project), "-scheme", project.stem, "-configuration", "Debug",
+                   "-sdk", sdk, "-derivedDataPath", str(derived_data), "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "build"]
         result = run_logged(command, 1800, cwd=out)
         tail = (result.stdout + result.stderr).strip().splitlines()[-15:]
         passed = result.returncode == 0 and "** BUILD SUCCEEDED **" in result.stdout
         print(f"{sdk}: " + ("BUILD SUCCEEDED" if passed else "BUILD FAILED"))
         if not passed:
             print("\n".join(tail))
+        else:
+            passed = links_gdble(derived_data / "Build/Products" / f"Debug-{sdk}" / f"{project.stem}.app")
         succeeded &= passed
     return succeeded
+
+
+def links_gdble(app: Path) -> bool:
+    """A project without GDBLE also builds, so check the app embeds libgdble and loads it."""
+    if not (app / EMBEDDED_FRAMEWORK).is_file():
+        print(f"missing: {app.name}/{EMBEDDED_FRAMEWORK}")
+        return False
+    print(f"embedded: {app.name}/{EMBEDDED_FRAMEWORK}")
+    executable = app / app.stem
+    if LINKED_FRAMEWORK not in run_logged(["otool", "-L", str(executable)], 60).stdout:
+        print(f"not linked: {app.name}/{executable.name} does not load {LINKED_FRAMEWORK}")
+        return False
+    print(f"linked: {app.name}/{executable.name} loads {LINKED_FRAMEWORK}")
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -136,16 +158,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--addon", required=True, type=Path, help="addons/gdble directory to test")
     parser.add_argument("--platform", choices=["ios", "macos"], default="ios")
     parser.add_argument("--preset-key", action="store_true", help="put the usage key in the preset's additional plist content")
-    parser.add_argument("--build", action="store_true", help="compile the exported Xcode project for the device (iphoneos), unsigned")
+    parser.add_argument("--build", action="store_true",
+                        help="compile the exported Xcode project for the device (iphoneos), unsigned, and check the app embeds and loads libgdble")
     parser.add_argument("--build-sim", action="store_true",
-                        help="compile it for the arm64 simulator (needs a custom template with an arm64 simulator libgodot)")
+                        help="the same for the arm64 simulator (needs a custom template with an arm64 simulator libgodot)")
     args = parser.parse_args(argv)
-    if platform.system() != "Darwin":
-        print("skipped: not macOS")
-        return 0
+    # Validated before the macOS-only skip, so a bad combination fails on every OS.
     sdks = ([DEVICE_SDK] if args.build else []) + ([SIMULATOR_SDK] if args.build_sim else [])
     if args.platform == "macos" and (args.preset_key or sdks):
         parser.error("--preset-key, --build and --build-sim apply to iOS exports only")
+    if platform.system() != "Darwin":
+        print("skipped: not macOS")
+        return 0
     godot = resolve_executable(args.godot)
     if not (args.addon / "gdble.gdextension").is_file():
         raise SystemExit(f"Not an addon directory: {args.addon}")
@@ -173,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"count={count}")
         if count != (0 if args.platform == "macos" else 1):
             return 1
-        if sdks and not build(out, sdks):
+        if sdks and not build(out, sdks, Path(temporary) / "DerivedData"):
             return 1
     return 0
 
