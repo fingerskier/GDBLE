@@ -143,7 +143,35 @@ fn preset_plist_is_exported(godot: (i64, i64)) -> bool {
 /// `preset_plist` is the preset's additional plist content, or `None` where the exporter
 /// ignores it.
 fn needs_usage_entry(is_ios: bool, preset_plist: Option<&str>) -> bool {
-    is_ios && !preset_plist.is_some_and(|content| content.contains(USAGE_KEY))
+    is_ios && !preset_plist.is_some_and(has_usage_key)
+}
+
+/// Whether `plist` holds a `<key>NSBluetoothAlwaysUsageDescription</key>` element, allowing
+/// whitespace inside it. A mention in a `<string>` or an XML comment does not count.
+fn has_usage_key(plist: &str) -> bool {
+    let text = without_comments(plist);
+    text.match_indices("<key>").any(|(start, open)| {
+        text[start + open.len()..]
+            .trim_start()
+            .strip_prefix(USAGE_KEY)
+            .is_some_and(|rest| rest.trim_start().starts_with("</key>"))
+    })
+}
+
+fn without_comments(xml: &str) -> String {
+    let mut text = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(start) = rest.find("<!--") {
+        text.push_str(&rest[..start]);
+        let body = &rest[start + "<!--".len()..];
+        // An unterminated comment runs to the end.
+        let Some(end) = body.find("-->") else {
+            return text;
+        };
+        rest = &body[end + "-->".len()..];
+    }
+    text.push_str(rest);
+    text
 }
 
 fn usage_entry(description: &str) -> String {
@@ -201,6 +229,22 @@ mod tests {
         assert!(!needs_usage_entry(true, Some(preset)));
         // Before Godot 4.3 the iOS exporter ignores the preset's plist content.
         assert!(needs_usage_entry(true, None));
+    }
+
+    #[test]
+    fn only_a_real_key_element_in_the_preset_suppresses_injection() {
+        assert!(!needs_usage_entry(
+            true,
+            Some("<key>\n  NSBluetoothAlwaysUsageDescription </key><string>Mine.</string>")
+        ));
+        for mention in [
+            "<key>Note</key><string>NSBluetoothAlwaysUsageDescription comes from GDBLE</string>",
+            "<!-- NSBluetoothAlwaysUsageDescription is added by GDBLE -->",
+            "<!-- <key>NSBluetoothAlwaysUsageDescription</key><string>Old.</string> -->",
+            "<key>NSBluetoothAlwaysUsageDescriptionOld</key><string>x</string>",
+        ] {
+            assert!(needs_usage_entry(true, Some(mention)), "{mention}");
+        }
     }
 
     #[test]
