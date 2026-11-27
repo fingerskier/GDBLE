@@ -83,8 +83,22 @@ jobs:
           path: addons/gdble/android/*.aar
           if-no-files-found: error
 
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - run: bash scripts/build-ios.sh --out artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-ios
+          path: artifact/
+          if-no-files-found: error
+
   assemble:
-    needs: [desktop, android]
+    needs: [desktop, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,7 +109,7 @@ jobs:
           merge-multiple: true
       - name: Assemble every platform and validate provenance
         run: |
-          cp built-artifacts/libgdble.* addons/gdble/
+          cp -R built-artifacts/libgdble.* addons/gdble/
           cp built-artifacts/*.aar addons/gdble/android/
           python3 scripts/artifact_provenance.py generate
           python3 scripts/artifact_provenance.py validate
