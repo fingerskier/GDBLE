@@ -76,4 +76,4 @@ jobs:
       - name: iOS export keeps a key the preset already has
         env:
           ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
-        run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --preset-key
+        run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --build --preset-key
