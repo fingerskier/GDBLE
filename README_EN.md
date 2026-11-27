@@ -90,7 +90,7 @@ A Rust BLE GDExtension for Godot 4.2+, built on btleplug 0.12.0. It supports sca
 | Linux | x86_64 | BlueZ/DBus runtime | Build and Godot loading; physical BlueZ/device acceptance is separate |
 | macOS | x86_64, ARM64 | macOS 10.15 / 11 | Both architectures build natively on GitHub runners and load with Godot 4.2.2 / 4.6.1; physical BLE acceptance is separate |
 | Android | ARM64, x86_64 | API 23, compileSdk 34 | Both ABIs build and AAR structure is checked; ARM64 hardware BLE and x86_64 emulator acceptance remain outstanding |
-| iOS | ARM64 (device), iOS 13; arm64 simulator slice (iOS 14) for templates that ship an arm64-simulator libgodot | iOS 13 | CI build plus export tests on Godot 4.2.2 and 4.7.2 (device link check only); iPhone hardware acceptance is tracked in the [validation record](docs/REPAIR_VALIDATION.md) |
+| iOS | ARM64 (device), iOS 13; arm64 simulator slice (iOS 14) for templates that ship an arm64-simulator libgodot | iOS 13 | Verified locally on macOS: the xcframework passes its validator (simulator slice: structure only), and Godot 4.2.2 and 4.7.2 iOS exports contain the usage key exactly once and build and link, unsigned, for the device. CI runs the same build and export tests; CI results and iPhone hardware acceptance remain outstanding and are not yet in the [validation record](docs/REPAIR_VALIDATION.md) |
 
 This is not a complete hardware certification matrix. Recheck artifact provenance after every source change; see the [validation record](docs/REPAIR_VALIDATION.md) for current evidence. Before distributing the development branch's `addons/gdble`, check `BUILD_INFO.json` and the corresponding platform acceptance record. Asset Library entries should use a tag that has passed release acceptance.
 

@@ -90,7 +90,7 @@
 | Linux | x86_64 | 发行版需提供 BlueZ/DBus | 构建及 Godot 加载；真实 BlueZ/设备流程需另行验收 |
 | macOS | x86_64、ARM64 | macOS 10.15 / 11 | 两种架构均在 GitHub runner 原生构建，Godot 4.2.2 / 4.6.1 加载通过；真实 BLE 设备流程需另行验收 |
 | Android | ARM64、x86_64 | API 23，compileSdk 34 | 双 ABI 构建及 AAR 结构检查；ARM64 真机 BLE 与 x86_64 模拟器验收待完成 |
-| iOS | ARM64（真机），iOS 13；arm64 模拟器切片（iOS 14），适用于提供 arm64 模拟器 libgodot 的模板 | iOS 13 | CI 构建，并在 Godot 4.2.2 / 4.7.2 上通过导出测试（仅检查真机链接）；iPhone 真机验收见 [修复验收记录](docs/REPAIR_VALIDATION.md) |
+| iOS | ARM64（真机），iOS 13；arm64 模拟器切片（iOS 14），适用于提供 arm64 模拟器 libgodot 的模板 | iOS 13 | 已在 macOS 本地验证：xcframework 通过校验器（模拟器切片仅检查结构），Godot 4.2.2 / 4.7.2 的 iOS 导出恰好包含一次蓝牙用途说明键，并能为真机完成未签名构建与链接。CI 运行相同的构建与导出测试；CI 结果与 iPhone 真机验收待完成，尚未记入 [修复验收记录](docs/REPAIR_VALIDATION.md) |
 
 上表不代表完整硬件认证。每次修改源码后都必须重新核验产物摘要；最新检查记录见 [修复验收记录](docs/REPAIR_VALIDATION.md)。分发开发分支的 `addons/gdble` 前，应核对 `BUILD_INFO.json` 和对应平台验收记录。Asset Library 应绑定已通过发行验收的 tag。
 
