@@ -6,7 +6,7 @@
 
 ## Context
 
-Godot's iOS exporter links GDExtension frameworks into the generated Xcode project, and iOS refuses to start an app that uses CoreBluetooth without `NSBluetoothAlwaysUsageDescription` in its `Info.plist`. Users should not have to write that key by hand, and the packaging must fit the existing release provenance checks.
+Godot's iOS exporter links GDExtension frameworks into the generated Xcode project, and iOS terminates an app the first time it uses CoreBluetooth without `NSBluetoothAlwaysUsageDescription` in its `Info.plist`. Users should not have to write that key by hand, and the packaging must fit the existing release provenance checks.
 
 ## Decision
 

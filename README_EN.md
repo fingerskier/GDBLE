@@ -158,7 +158,7 @@ iOS is distributed as `libgdble.ios.xcframework` with a device slice (`ios-arm64
 - **Bluetooth usage description:** iOS requires `NSBluetoothAlwaysUsageDescription`. GDBLE's editor export plugin adds it to iOS exports automatically with the text "This app uses Bluetooth to communicate with nearby devices." Change the text with the project setting `gdble/ios/bluetooth_usage_description`.
 - **Manual fallback (Godot 4.3+):** if the export preset's `application/additional_plist_content` already contains `<key>NSBluetoothAlwaysUsageDescription</key>` at its top level (exactly that text, not in a comment or a nested dictionary), GDBLE keeps your entry and does not add its own. Godot 4.2 has no such option, so there GDBLE always injects the key; use the project setting to change the text.
 - **Minimum iOS version:** libgdble needs iOS 13 or later. Godot 4.2.2 has no preset option for this and hard-codes a deployment target of iOS 12.0 (the linker warns "building for iOS-12.0"), so raise the deployment target to 13.0 or higher in the exported Xcode project. Newer Godot versions expose the preset option `application/min_ios_version` (verified on 4.7.2); make sure it is set to 13.0 or higher.
-- **Simulator:** the official Godot export templates ship an x86_64-only simulator `libgodot.a`, so an arm64 simulator app cannot link with them. Use device builds, or custom templates that include an arm64-simulator `libgodot`.
+- **Simulator:** the official Godot export templates ship an x86_64-only simulator `libgodot.a`, so an arm64 simulator app cannot link with them. Because GDBLE ships no x86_64 simulator slice, no simulator build links with the official templates on any Mac. Use device builds, or custom templates that include an arm64-simulator `libgodot`.
 - **Signing:** a free Apple ID is enough to sideload to your own device; such builds expire after 7 days and must be reinstalled. Distribution through TestFlight or the App Store needs a paid Apple Developer account.
 - **Background:** GDBLE does not add the `bluetooth-central` `UIBackgroundModes` entry, so iOS suspends BLE work while the app is in the background.
 - **Device IDs:** device IDs are CoreBluetooth identifiers with no guaranteed lifetime. Rescan instead of persisting them.
@@ -175,7 +175,7 @@ iOS is distributed as `libgdble.ios.xcframework` with a device slice (`ios-arm64
 ./build.sh
 ```
 
-Android additionally requires JDK 17, Android SDK 34, the NDK, and `cargo-ndk`; see [Android build](docs/ANDROID_BUILD.md). iOS requires macOS with Xcode and the `aarch64-apple-ios` and `aarch64-apple-ios-sim` Rust targets; run `bash scripts/build-ios.sh` (see [Build scripts](docs/BUILD_SCRIPTS.md)).
+Android additionally requires JDK 17, Android SDK 34, the NDK, and `cargo-ndk`; see [Android build](docs/ANDROID_BUILD.md). iOS requires macOS with Xcode, the `aarch64-apple-ios` and `aarch64-apple-ios-sim` Rust targets, and Python 3.11+; run `bash scripts/build-ios.sh` (see [Build scripts](docs/BUILD_SCRIPTS.md)).
 
 ---
 
