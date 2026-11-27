@@ -4,6 +4,8 @@ GDBLE releases are two-phase so source, manifests, hashes, and binaries share on
 
 CI and preparation both call `build-addon.yml` to build every platform and upload a validated `assembled-addon`. CI, preparation, and publishing share `smoke-addon.yml`: it loads the same addon bytes on Windows, Linux, Intel macOS, and ARM macOS with both supported Godot versions. Preparation opens the artifact PR only after all eight smoke jobs pass. Ordinary CI stores its artifacts in the workflow run; repository writeback belongs to preparation.
 
+iOS is built by an `ios` job in `build-addon.yml` (`scripts/build-ios.sh`, then uploaded as `built-ios`) and smoke-tested by two `ios-export` jobs in `smoke-addon.yml`, one each for Godot 4.2.2 and 4.7.2 on macOS. Both run the xcframework validator and the iOS export tests. Releases therefore need a macOS runner for the `ios` build job and the `ios-export` smoke jobs.
+
 ## Repository prerequisites
 
 - Merge the workflow files into the default branch before the first run, including `CI`'s `workflow_dispatch` trigger.
