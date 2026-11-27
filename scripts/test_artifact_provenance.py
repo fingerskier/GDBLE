@@ -58,6 +58,14 @@ class ProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             provenance.validate(self.root, self.addon)
 
+    def test_missing_arm64_library_is_incomplete(self):
+        (self.addon / "libgdble.linux.arm64.so").unlink()
+        with self.assertRaises(ValueError):
+            provenance.generate(self.root, self.addon)
+        provenance.generate(self.root, self.addon, allow_incomplete=True)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            provenance.validate(self.root, self.addon)
+
     def test_tampering_and_unlisted_files_fail(self):
         provenance.generate(self.root, self.addon)
         (self.addon / provenance.AARS[1]).write_bytes(b"modified")

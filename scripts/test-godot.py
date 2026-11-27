@@ -41,7 +41,7 @@ def run(godot: str | None, mode: str, addon: Path, visual_dir: Path | None = Non
             system = platform.system()
             native, packaged = {
                 "Windows": ("gdble.dll", "libgdble.windows.x86_64.dll"),
-                "Linux": ("libgdble.so", "libgdble.linux.x86_64.so"),
+                "Linux": ("libgdble.so", "libgdble.linux." + ("arm64" if platform.machine() in ("aarch64", "arm64") else "x86_64") + ".so"),
                 "Darwin": ("libgdble.dylib", "libgdble.macos." + ("arm64" if platform.machine() == "arm64" else "x86_64") + ".dylib"),
             }[system]
             shutil.copy2(build / "debug" / native, staged / packaged)

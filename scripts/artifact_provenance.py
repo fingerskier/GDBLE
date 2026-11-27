@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NATIVE = {
     "libgdble.windows.x86_64.dll": "x86_64-pc-windows-msvc",
     "libgdble.linux.x86_64.so": "x86_64-unknown-linux-gnu",
+    "libgdble.linux.arm64.so": "aarch64-unknown-linux-gnu",
     "libgdble.macos.x86_64.dylib": "x86_64-apple-darwin",
     "libgdble.macos.arm64.dylib": "aarch64-apple-darwin",
 }
