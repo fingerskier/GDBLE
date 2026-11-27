@@ -77,3 +77,7 @@ jobs:
         env:
           ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
         run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --build --preset-key
+      - name: macOS export does not get the iOS usage key
+        env:
+          ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
+        run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --platform macos
