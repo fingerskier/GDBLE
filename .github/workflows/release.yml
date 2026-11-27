@@ -42,6 +42,7 @@ jobs:
           python3 scripts/artifact_provenance.py validate
           test -f addons/gdble/libgdble.windows.x86_64.dll
           test -f addons/gdble/libgdble.linux.x86_64.so
+          test -f addons/gdble/libgdble.linux.arm64.so
           test -f addons/gdble/libgdble.macos.x86_64.dylib
           test -f addons/gdble/libgdble.macos.arm64.dylib
           test -f addons/gdble/android/gdble-release.aar

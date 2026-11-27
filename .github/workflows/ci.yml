@@ -40,6 +40,7 @@ jobs:
   godot-load:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
         godot: ["4.2.2", "4.6.1"]

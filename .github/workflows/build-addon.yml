@@ -20,11 +20,11 @@ jobs:
             target: x86_64-pc-windows-msvc
             source: gdble.dll
             output: libgdble.windows.x86_64.dll
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             source: libgdble.so
             output: libgdble.linux.x86_64.so
-          - os: ubuntu-22.04-arm
+          - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             source: libgdble.so
             output: libgdble.linux.arm64.so
