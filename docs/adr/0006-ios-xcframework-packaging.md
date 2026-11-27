@@ -18,7 +18,7 @@ The usage description is injected by a Rust editor export plugin in `src/editor_
 
 - The key is `NSBluetoothAlwaysUsageDescription`. The default string is `"This app uses Bluetooth to communicate with nearby devices."`; the project setting `gdble/ios/bluetooth_usage_description` overrides it.
 - Godot calls `export_begin` for every export, so injection is gated on the export's `ios` feature tag. `supports_platform` does not provide this gate.
-- On Godot 4.2 the plugin always injects, because 4.2 has no `application/additional_plist_content` preset option to inspect. On 4.3 and later it skips injection only when that option already contains a real `<key>NSBluetoothAlwaysUsageDescription</key>` element, so a preset-supplied string wins.
+- On Godot 4.2 the plugin always injects, because 4.2 has no `application/additional_plist_content` preset option to inspect. On 4.3 and later it skips injection only when that option already has a top-level `<key>NSBluetoothAlwaysUsageDescription</key>`, so a preset-supplied string wins. Godot inserts the option into the top-level dictionary of the app's `Info.plist`, and plist keys are exact: a key with surrounding whitespace, a key in a nested `<dict>` or `<array>`, and a commented-out key are not that key, so the plugin still injects for them. A small scanner in `src/editor_export.rs` tracks element nesting and skips comments, CDATA sections and processing instructions; anything it cannot follow counts as no key.
 - Godot 4.5 and later expose `add_apple_embedded_platform_plist_content`, which the plugin calls dynamically when present. Otherwise it calls `add_ios_plist_content`, which is deprecated but still present in 4.7.
 - macOS exports receive nothing. The plugin's structure leaves room for that later.
 

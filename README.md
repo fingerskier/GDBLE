@@ -156,7 +156,7 @@ Android 导出需启用 Gradle Build，minSdk 23、compileSdk 34；配置步骤�
 iOS 以 `libgdble.ios.xcframework` 发行，包含真机切片（`ios-arm64`，iOS 13）和 arm64 模拟器切片（`ios-arm64-simulator`，iOS 14）。Bundle 标识符为 `org.gdble.ios`。
 
 - **蓝牙用途说明：** iOS 要求提供 `NSBluetoothAlwaysUsageDescription`。GDBLE 的编辑器导出插件会在 iOS 导出时自动加入该键，默认文案为 "This app uses Bluetooth to communicate with nearby devices."。可通过项目设置 `gdble/ios/bluetooth_usage_description` 修改文案。
-- **手动方案（Godot 4.3+）：** 如果导出预设的 `application/additional_plist_content` 已包含 `<key>NSBluetoothAlwaysUsageDescription</key>`，GDBLE 会保留你的条目，不再自行添加。Godot 4.2 没有该选项，因此 GDBLE 总会注入该键；如需更改文案，请使用上述项目设置。
+- **手动方案（Godot 4.3+）：** 如果导出预设的 `application/additional_plist_content` 已在顶层包含 `<key>NSBluetoothAlwaysUsageDescription</key>`（文本须完全一致，且不在注释或嵌套字典中），GDBLE 会保留你的条目，不再自行添加。Godot 4.2 没有该选项，因此 GDBLE 总会注入该键；如需更改文案，请使用上述项目设置。
 - **最低 iOS 版本：** libgdble 需要 iOS 13 或更高。Godot 4.2.2 没有对应的预设选项，并将部署目标硬编码为 iOS 12.0（链接器会警告 "building for iOS-12.0"），因此请在导出的 Xcode 工程中把部署目标提高到 13.0 或更高。较新的 Godot 版本提供预设选项 `application/min_ios_version`（已在 4.7.2 上验证），请确认其值为 13.0 或更高。
 - **模拟器：** 官方 Godot 导出模板中的模拟器 `libgodot.a` 仅含 x86_64，arm64 模拟器应用无法与其链接。请使用真机构建，或使用包含 arm64 模拟器 `libgodot` 的自定义模板。
 - **签名：** 免费 Apple ID 即可旁加载到自己的设备，此类构建 7 天后过期，需要重新安装。通过 TestFlight 或 App Store 分发需要付费的 Apple Developer 账号。

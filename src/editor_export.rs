@@ -145,35 +145,91 @@ fn preset_plist_is_exported(godot: (i64, i64)) -> bool {
 /// `preset_plist` is the preset's additional plist content, or `None` where the exporter
 /// ignores it.
 fn needs_usage_entry(is_ios: bool, preset_plist: Option<&str>) -> bool {
-    is_ios && !preset_plist.is_some_and(has_usage_key)
+    is_ios && !preset_plist.is_some_and(has_top_level_usage_key)
 }
 
-/// Whether `plist` holds a `<key>NSBluetoothAlwaysUsageDescription</key>` element, allowing
-/// whitespace inside it. A mention in a `<string>` or an XML comment does not count.
-fn has_usage_key(plist: &str) -> bool {
-    let text = without_comments(plist);
-    text.match_indices("<key>").any(|(start, open)| {
-        text[start + open.len()..]
-            .trim_start()
-            .strip_prefix(USAGE_KEY)
-            .is_some_and(|rest| rest.trim_start().starts_with("</key>"))
-    })
-}
+/// Markup that holds no elements, as (start, end) delimiters: comments, CDATA sections and
+/// processing instructions.
+const NON_ELEMENTS: [(&str, &str); 3] = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")];
 
-fn without_comments(xml: &str) -> String {
-    let mut text = String::with_capacity(xml.len());
-    let mut rest = xml;
-    while let Some(start) = rest.find("<!--") {
-        text.push_str(&rest[..start]);
-        let body = &rest[start + "<!--".len()..];
-        // An unterminated comment runs to the end.
-        let Some(end) = body.find("-->") else {
-            return text;
+/// Whether `fragment`, the preset's additional plist content, defines the usage key. Godot
+/// inserts the fragment into the top-level `<dict>` of the app's Info.plist, so only a `<key>`
+/// outside every element of the fragment counts: one inside a nested `<dict>` or `<array>`
+/// belongs to another dictionary. Plist keys are exact, so the key's text must match with no
+/// surrounding whitespace. Comments, CDATA sections and processing instructions are skipped.
+/// Content the scanner can't follow counts as no key, so the entry is still added.
+fn has_top_level_usage_key(fragment: &str) -> bool {
+    let mut depth = 0_usize;
+    let mut rest = fragment;
+    while let Some(start) = rest.find('<') {
+        rest = &rest[start..];
+        if let Some((open, close)) = NON_ELEMENTS.iter().find(|(open, _)| rest.starts_with(open)) {
+            let Some(end) = rest[open.len()..].find(close) else {
+                return false;
+            };
+            rest = &rest[open.len() + end + close.len()..];
+            continue;
+        }
+        let Some(tag) = Tag::parse(rest) else {
+            return false;
         };
-        rest = &body[end + "-->".len()..];
+        rest = &rest[tag.len..];
+        if tag.closing {
+            let Some(outer) = depth.checked_sub(1) else {
+                return false;
+            };
+            depth = outer;
+        } else if !tag.empty {
+            if depth == 0 && tag.name == "key" && is_usage_key_content(rest) {
+                return true;
+            }
+            depth += 1;
+        }
     }
-    text.push_str(rest);
-    text
+    false
+}
+
+/// Whether the content of a `<key>` element, up to its end tag, is exactly the usage key.
+fn is_usage_key_content(content: &str) -> bool {
+    let text_len = content.find('<').unwrap_or(content.len());
+    &content[..text_len] == USAGE_KEY
+        && Tag::parse(&content[text_len..]).is_some_and(|tag| tag.closing && tag.name == "key")
+}
+
+/// A start, end or empty-element tag.
+struct Tag<'a> {
+    name: &'a str,
+    closing: bool,
+    empty: bool,
+    /// Bytes from `<` through `>`.
+    len: usize,
+}
+
+impl<'a> Tag<'a> {
+    /// The tag at the start of `markup`, or `None` if `markup` does not start with a whole tag.
+    /// Plist elements have no attributes, so the tag ends at the first `>`.
+    fn parse(markup: &'a str) -> Option<Self> {
+        let body = markup.strip_prefix('<')?;
+        let (closing, body) = match body.strip_prefix('/') {
+            Some(body) => (true, body),
+            None => (false, body),
+        };
+        // An XML name starts with a letter, '_' or ':'. This also rejects declarations such as
+        // <!DOCTYPE>, which plutil does not accept inside a dict.
+        if !body.starts_with(|first: char| first.is_alphabetic() || matches!(first, '_' | ':')) {
+            return None;
+        }
+        let end = body.find('>')?;
+        let name_len = body[..end]
+            .find(|character: char| character.is_whitespace() || character == '/')
+            .unwrap_or(end);
+        Some(Self {
+            name: &body[..name_len],
+            closing,
+            empty: body[..end].ends_with('/'),
+            len: markup.len() - body.len() + end + 1,
+        })
+    }
 }
 
 fn usage_entry(description: &str) -> String {
@@ -233,19 +289,92 @@ mod tests {
         assert!(needs_usage_entry(true, None));
     }
 
+    /// Whether an iOS export on Godot 4.3+ with this preset plist content gets GDBLE's entry.
+    fn injects_with_preset(preset: &str) -> bool {
+        needs_usage_entry(true, Some(preset))
+    }
+
     #[test]
-    fn only_a_real_key_element_in_the_preset_suppresses_injection() {
-        assert!(!needs_usage_entry(
-            true,
-            Some("<key>\n  NSBluetoothAlwaysUsageDescription </key><string>Mine.</string>")
-        ));
-        for mention in [
-            "<key>Note</key><string>NSBluetoothAlwaysUsageDescription comes from GDBLE</string>",
-            "<!-- NSBluetoothAlwaysUsageDescription is added by GDBLE -->",
-            "<!-- <key>NSBluetoothAlwaysUsageDescription</key><string>Old.</string> -->",
-            "<key>NSBluetoothAlwaysUsageDescriptionOld</key><string>x</string>",
+    fn an_exact_top_level_key_in_the_preset_suppresses_injection() {
+        for preset in [
+            "<key>NSBluetoothAlwaysUsageDescription</key><string>Mine.</string>",
+            // Back at the top level after a nested dictionary, an empty one, a CDATA section, a
+            // comment and a processing instruction.
+            "<key>A</key><dict><key>B</key><string>b</string></dict><key>C</key><dict/>\
+             <key>D</key><string><![CDATA[a > b]]></string><!-- GDBLE --><?gdble note?>\
+             <key>NSBluetoothAlwaysUsageDescription</key><string>Mine.</string>",
+            // Whitespace inside the tags is not part of the key; plutil reads this key.
+            "<key >NSBluetoothAlwaysUsageDescription</key\n><string>Mine.</string>",
         ] {
-            assert!(needs_usage_entry(true, Some(mention)), "{mention}");
+            assert!(!injects_with_preset(preset), "{preset}");
+        }
+    }
+
+    #[test]
+    fn a_key_with_surrounding_whitespace_is_another_key() {
+        // Plist keys are compared exactly: plutil finds no NSBluetoothAlwaysUsageDescription here.
+        for preset in [
+            "<key> NSBluetoothAlwaysUsageDescription </key><string>Mine.</string>",
+            "<key>\n  NSBluetoothAlwaysUsageDescription</key><string>Mine.</string>",
+        ] {
+            assert!(injects_with_preset(preset), "{preset}");
+        }
+    }
+
+    #[test]
+    fn a_key_in_a_nested_dict_or_array_does_not_count() {
+        for preset in [
+            "<key>Outer</key><dict>\
+             <key>NSBluetoothAlwaysUsageDescription</key><string>x</string></dict>",
+            "<key>List</key><array><dict>\
+             <key>NSBluetoothAlwaysUsageDescription</key><string>x</string></dict></array>",
+        ] {
+            assert!(injects_with_preset(preset), "{preset}");
+        }
+    }
+
+    #[test]
+    fn a_commented_out_key_does_not_count() {
+        for preset in [
+            "<!-- <key>NSBluetoothAlwaysUsageDescription</key><string>Old.</string> -->",
+            "<!-- <dict/><key>NSBluetoothAlwaysUsageDescription</key><string>Old.</string> -->",
+            "<!-- unterminated <key>NSBluetoothAlwaysUsageDescription</key><string>Old.</string>",
+        ] {
+            assert!(injects_with_preset(preset), "{preset}");
+        }
+    }
+
+    #[test]
+    fn the_name_inside_a_string_does_not_count() {
+        for preset in [
+            "<key>Note</key><string>NSBluetoothAlwaysUsageDescription comes from GDBLE</string>",
+            // CDATA content is text, even where it looks like markup.
+            "<key>Note</key><string><![CDATA[a > b</string>\
+             <key>NSBluetoothAlwaysUsageDescription</key>]]></string>",
+        ] {
+            assert!(injects_with_preset(preset), "{preset}");
+        }
+    }
+
+    #[test]
+    fn a_longer_key_name_does_not_count() {
+        assert!(injects_with_preset(
+            "<key>NSBluetoothAlwaysUsageDescriptionOld</key><string>x</string>"
+        ));
+    }
+
+    #[test]
+    fn content_the_scanner_cannot_follow_still_gets_the_entry() {
+        for preset in [
+            "<key>NSBluetoothAlwaysUsageDescription</key",
+            "<key>NSBluetoothAlwaysUsageDescription",
+            // Closes the top-level dictionary, so the key would land outside it.
+            "</dict><key>NSBluetoothAlwaysUsageDescription</key><string>x</string>",
+            // plutil rejects declarations and other `<!` markup inside a dict.
+            "<!DOCTYPE x><key>NSBluetoothAlwaysUsageDescription</key><string>x</string>",
+            "<!x/><key>NSBluetoothAlwaysUsageDescription</key><string>x</string>",
+        ] {
+            assert!(injects_with_preset(preset), "{preset}");
         }
     }
 
