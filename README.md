@@ -87,7 +87,7 @@
 | 平台 | 架构 | 最低要求 | 验证范围与发行缺口 |
 | --- | --- | --- | --- |
 | Windows | x86_64 | Windows 10 | 原生构建、Godot 加载及假后端测试；真实 BLE 设备流程需另行验收 |
-| Linux | x86_64、ARM64 | glibc 2.34，发行版需提供 BlueZ/DBus 运行时（Raspberry Pi OS 64 位 Bookworm 或更新版本） | 在固定的 Ubuntu 22.04 镜像上构建，通过 glibc 下限检查，两种架构均完成 Godot 加载；Raspberry Pi 4/5 上的硬件验收见[验收记录](docs/REPAIR_VALIDATION.md) |
+| Linux | x86_64、ARM64 | glibc 2.34，发行版需提供 BlueZ/DBus 运行时（Raspberry Pi OS 64 位 Bookworm 或更新版本） | CI 在固定的 Ubuntu 24.04 镜像上构建两种架构，用 `scripts/check-glibc.py` 强制执行 glibc 下限，并在两种架构上用 Godot 加载该库；x86_64 的真实 BlueZ/设备流程需另行验收，Raspberry Pi 4/5 上的硬件验收见[验收记录](docs/REPAIR_VALIDATION.md)，实际结果以该记录为准 |
 | macOS | x86_64、ARM64 | macOS 10.15 / 11 | 两种架构均在 GitHub runner 原生构建，Godot 4.2.2 / 4.6.1 加载通过；真实 BLE 设备流程需另行验收 |
 | Android | ARM64、x86_64 | API 23，compileSdk 34 | 双 ABI 构建及 AAR 结构检查；ARM64 真机 BLE 与 x86_64 模拟器验收待完成 |
 
@@ -145,8 +145,8 @@ your_project/
 
 1. `bluetoothd` 正在运行（`systemctl status bluetooth`）。
 2. 当前用户在 `bluetooth` 组中，或 D-Bus 策略允许访问 `org.bluez`。
-3. 蓝牙未被屏蔽：执行 `rfkill unblock bluetooth`。
-4. 操作系统为 64 位：`uname -m` 输出 `aarch64`，且 `getconf LONG_BIT` 输出 `64`。
+3. 蓝牙未被屏蔽：执行 `rfkill unblock bluetooth`（通常需要 `sudo`）。
+4. 操作系统为 64 位：`getconf LONG_BIT` 输出 `64`；在 Raspberry Pi / ARM64 上 `uname -m` 还应输出 `aarch64`，在 x86_64 上则输出 `x86_64`。
 
 ### Android 权限与导出
 
