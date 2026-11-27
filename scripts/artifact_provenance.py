@@ -15,9 +15,16 @@ NATIVE = {
     "libgdble.linux.x86_64.so": "x86_64-unknown-linux-gnu",
     "libgdble.macos.x86_64.dylib": "x86_64-apple-darwin",
     "libgdble.macos.arm64.dylib": "aarch64-apple-darwin",
+    "libgdble.ios.xcframework/ios-arm64/libgdble.framework/libgdble": "aarch64-apple-ios",
+    "libgdble.ios.xcframework/ios-arm64-simulator/libgdble.framework/libgdble": "aarch64-apple-ios-sim",
 }
+IOS_PLISTS = (
+    "libgdble.ios.xcframework/Info.plist",
+    "libgdble.ios.xcframework/ios-arm64/libgdble.framework/Info.plist",
+    "libgdble.ios.xcframework/ios-arm64-simulator/libgdble.framework/Info.plist",
+)
 AARS = ("android/gdble-release.aar", "android/btleplug-release.aar")
-REQUIRED = {*NATIVE, *AARS, "gdble.gdextension", "gdble.gdap", "permission_startup.gd", "LICENSE"}
+REQUIRED = {*NATIVE, *IOS_PLISTS, *AARS, "gdble.gdextension", "gdble.gdap", "permission_startup.gd", "LICENSE"}
 
 
 def check_license(root: Path, addon: Path) -> None:
