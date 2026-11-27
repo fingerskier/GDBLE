@@ -1,0 +1,196 @@
+//! Editor-only export integration. iOS terminates an app that uses CoreBluetooth without
+//! `NSBluetoothAlwaysUsageDescription` in its Info.plist, so GDBLE adds the key to iOS exports.
+//! Both classes extend editor classes, so gdext registers them at the editor init level only;
+//! export templates, which have no editor, never register them.
+
+// gdext 0.5.2 expands `#[class(init)]` to `base: base` under the field's span, so clippy
+// reports the generated constructor as if it were written here.
+#![allow(clippy::redundant_field_names)]
+
+use godot::classes::{
+    EditorExportPlatform, EditorExportPlugin, EditorPlugin, IEditorExportPlugin, IEditorPlugin,
+    Node, ProjectSettings, Resource,
+};
+use godot::init::GdextBuild;
+use godot::prelude::*;
+
+const USAGE_KEY: &str = "NSBluetoothAlwaysUsageDescription";
+const USAGE_SETTING: &str = "gdble/ios/bluetooth_usage_description";
+const DEFAULT_USAGE: &str = "This app uses Bluetooth to communicate with nearby devices.";
+const PRESET_PLIST_OPTION: &str = "application/additional_plist_content";
+/// Godot 4.5+ name of `add_ios_plist_content`. It is called by name so the 4.2 bindings never
+/// reference it.
+const APPLE_EMBEDDED_PLIST_METHOD: &str = "add_apple_embedded_platform_plist_content";
+
+/// Registered with the editor automatically (gdext calls `editor_add_plugin` for every
+/// `EditorPlugin` class), so users have nothing to enable.
+#[derive(GodotClass)]
+#[class(tool, init, base=EditorPlugin)]
+pub struct GdbleEditorPlugin {
+    base: Base<EditorPlugin>,
+    export: Option<Gd<GdbleExportPlugin>>,
+}
+
+#[godot_api]
+impl IEditorPlugin for GdbleEditorPlugin {
+    fn enter_tree(&mut self) {
+        let mut settings = ProjectSettings::singleton();
+        let default = DEFAULT_USAGE.to_variant();
+        if !settings.has_setting(USAGE_SETTING) {
+            settings.set_setting(USAGE_SETTING, &default);
+        }
+        // As GLOBAL_DEF_BASIC does: an unchanged value is not written to project.godot, and the
+        // setting is listed without "Advanced Settings".
+        settings.set_initial_value(USAGE_SETTING, &default);
+        settings.set_as_basic(USAGE_SETTING, true);
+
+        let export = GdbleExportPlugin::new_gd();
+        self.base_mut().add_export_plugin(&export);
+        self.export = Some(export);
+    }
+
+    fn exit_tree(&mut self) {
+        if let Some(export) = self.export.take() {
+            self.base_mut().remove_export_plugin(&export);
+        }
+    }
+}
+
+/// Adds the Bluetooth usage description to iOS exports whose preset does not already add it.
+#[derive(GodotClass)]
+#[class(tool, init, base=EditorExportPlugin)]
+pub struct GdbleExportPlugin {
+    base: Base<EditorExportPlugin>,
+}
+
+#[godot_api]
+impl IEditorExportPlugin for GdbleExportPlugin {
+    fn get_name(&self) -> GString {
+        "GDBLE".into()
+    }
+
+    fn supports_platform(&self, platform: Option<Gd<EditorExportPlatform>>) -> bool {
+        platform.is_some_and(|platform| platform.get_os_name() == "iOS")
+    }
+
+    fn export_begin(
+        &mut self,
+        features: PackedStringArray,
+        _is_debug: bool,
+        _path: GString,
+        _flags: u32,
+    ) {
+        // Godot calls export_begin on every plugin for every platform, whatever
+        // supports_platform says, and Apple embedded exporters (iOS, visionOS) collect plist
+        // content from every plugin. The platform's feature tag keeps this iOS-only.
+        let is_ios = features.contains("ios");
+        // The iOS exporter writes the preset's plist content from Godot 4.3. Before that the
+        // option does not exist and a value left in export_presets.cfg is ignored.
+        let preset_plist = (is_ios && GdextBuild::since_api("4.3"))
+            .then(|| self.base().get_option(PRESET_PLIST_OPTION).to_string());
+        if !needs_usage_entry(is_ios, preset_plist.as_deref()) {
+            return;
+        }
+
+        let description = ProjectSettings::singleton()
+            .get_setting_ex(USAGE_SETTING)
+            .default_value(&DEFAULT_USAGE.to_variant())
+            .done()
+            .to_string();
+        let entry = usage_entry(&description);
+        if self.base().has_method(APPLE_EMBEDDED_PLIST_METHOD) {
+            self.base_mut()
+                .call(APPLE_EMBEDDED_PLIST_METHOD, &[entry.to_variant()]);
+        } else {
+            self.base_mut().add_ios_plist_content(&entry);
+        }
+    }
+
+    // Required by the Godot 4.2 interface. Godot calls them only after begin_customize_* returns
+    // true, which this plugin never does.
+    fn customize_resource(
+        &mut self,
+        _resource: Gd<Resource>,
+        _path: GString,
+    ) -> Option<Gd<Resource>> {
+        None
+    }
+
+    fn customize_scene(&mut self, _scene: Gd<Node>, _path: GString) -> Option<Gd<Node>> {
+        None
+    }
+
+    fn get_customization_configuration_hash(&self) -> u64 {
+        0
+    }
+}
+
+/// `preset_plist` is the preset's additional plist content, or `None` where the exporter
+/// ignores it.
+fn needs_usage_entry(is_ios: bool, preset_plist: Option<&str>) -> bool {
+    is_ios && !preset_plist.is_some_and(|content| content.contains(USAGE_KEY))
+}
+
+fn usage_entry(description: &str) -> String {
+    format!(
+        "<key>{USAGE_KEY}</key><string>{}</string>",
+        xml_escape(description)
+    )
+}
+
+fn xml_escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&apos;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usage_entry_escapes_the_description() {
+        assert_eq!(
+            usage_entry(r#"Find <your> "R&D" kit's sensors"#),
+            "<key>NSBluetoothAlwaysUsageDescription</key>\
+             <string>Find &lt;your&gt; &quot;R&amp;D&quot; kit&apos;s sensors</string>"
+        );
+    }
+
+    #[test]
+    fn usage_entry_uses_the_default_description_verbatim() {
+        assert_eq!(
+            usage_entry(DEFAULT_USAGE),
+            "<key>NSBluetoothAlwaysUsageDescription</key>\
+             <string>This app uses Bluetooth to communicate with nearby devices.</string>"
+        );
+    }
+
+    #[test]
+    fn injects_for_ios_unless_the_exported_preset_has_the_key() {
+        let preset = "<key>NSBluetoothAlwaysUsageDescription</key><string>Mine.</string>";
+        assert!(needs_usage_entry(true, Some("")));
+        assert!(needs_usage_entry(
+            true,
+            Some("<key>Other</key><string>x</string>")
+        ));
+        assert!(!needs_usage_entry(true, Some(preset)));
+        // Before Godot 4.3 the iOS exporter ignores the preset's plist content.
+        assert!(needs_usage_entry(true, None));
+    }
+
+    #[test]
+    fn never_injects_for_other_platforms() {
+        assert!(!needs_usage_entry(false, None));
+        assert!(!needs_usage_entry(false, Some("")));
+    }
+}
