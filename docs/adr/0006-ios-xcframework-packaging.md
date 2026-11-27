@@ -24,7 +24,7 @@ The usage description is injected by a Rust editor export plugin in `src/editor_
 
 Official Godot export templates ship an x86_64-only simulator `libgodot.a`, so an arm64-simulator app cannot link against them; a control build without GDBLE fails the same way. `scripts/test-ios-export.py --build` therefore verifies the device build only: `BUILD SUCCEEDED`, `libgdble.framework` embedded, and `otool -L` linkage. `--build-sim` is opt-in for custom templates that ship an arm64-simulator `libgodot`.
 
-Godot 4.2 and 4.3 export iOS projects with a default deployment target of 12.0, below libgdble's 13.0. The linker only warns, but such an app would install on iOS 12, where libgdble cannot load. The documentation tells users to raise the minimum iOS version to 13.0 or higher.
+Godot 4.2.2 has no preset option for the minimum iOS version and hard-codes a deployment target of 12.0, below libgdble's 13.0; the linker only warns ("building for iOS-12.0"). Newer Godot versions expose `application/min_ios_version`, verified on 4.7.2. The documentation tells users to set the deployment target to 13.0 or higher: in the exported Xcode project on 4.2, and through that preset option on newer versions.
 
 GDBLE does not add the `bluetooth-central` `UIBackgroundModes` entry, so iOS suspends BLE work while the app is in the background. Device IDs are CoreBluetooth identifiers with no guaranteed lifetime; applications should rescan instead of persisting them.
 
