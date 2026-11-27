@@ -1,4 +1,13 @@
-"""Check that every Chinese UI literal in the demo debugger has an English translation."""
+"""Check that every Chinese UI literal in the demo debugger has an English translation.
+
+The checker is a lint, not a GDScript parser. Known limitations, deliberately not fixed: a redundant
+grouping such as tr(("…")) and a backslash-newline continuation inside a translation argument are
+reported as untranslated. Both are false positives that fail loudly, never silent passes.
+
+Every read of a constant that holds Chinese text (CONST, CONST.get(...) or CONST[...]) must be the
+entire first argument of tr(), self.tr() or TranslationServer.translate(): translate the constant's
+value first, then concatenate or format.
+"""
 from collections import Counter
 from pathlib import Path
 import re
@@ -125,16 +134,50 @@ def untranslated_literals(text: str, name: str = "source") -> list[str]:
     return problems
 
 
+def balanced_end(code: str, cursor: int) -> int:
+    """Offset just past the bracket that closes the one opened at code[cursor - 1]."""
+    depth = 1
+    while cursor < len(code) and depth:
+        depth += (code[cursor] in "([{") - (code[cursor] in ")]}")
+        cursor += 1
+    return cursor
+
+
+READ_SUFFIX = re.compile(r"\s*(?:\.get\s*\(|\[)")
+
+
+def constant_read_end(code: str, end: int) -> int:
+    """End of a read of a constant whose name ends at `end`: NAME, NAME.get(...) or NAME[...]."""
+    suffix = READ_SUFFIX.match(code, end)
+    return balanced_end(code, suffix.end()) if suffix else end
+
+
 def unconsumed_constants(texts: list[str]) -> list[str]:
-    """Constants holding CJK literals whose name is not an identifier in the first argument of an
-    executable translation call. Comments and string contents do not count."""
-    names, arguments = [], []
-    for text in texts:
-        code, literals = scan(text)
-        arguments += [code[start:end] for start, end in translation_arguments(code)]
+    """Constants holding CJK literals that are never read, or read anywhere other than as the whole
+    first argument of an executable translation call. The read is NAME, NAME.get(...) or NAME[...];
+    concatenation, % or .format inside the argument leave the constant untranslated. Comments and
+    string contents do not count. A name is listed once, in declaration order."""
+    scanned = [scan(text) for text in texts]
+    names = []
+    for code, literals in scanned:
         names += [name for name, start, end in constants(code)
                   if any(start <= literal.start < end and CJK.search(literal.value) for literal in literals)]
-    return [name for name in names if not any(re.search(rf"\b{name}\b", argument) for argument in arguments)]
+    bad = []
+    for name in dict.fromkeys(names):
+        reads = good = 0
+        for code, _ in scanned:
+            declared = [(start, end) for other, start, end in constants(code) if other == name]
+            arguments = translation_arguments(code)
+            for read in re.finditer(rf"(?<![\w])(?<!\.){name}\b", code):
+                if any(start <= read.start() < end for start, end in declared):
+                    continue
+                reads += 1
+                end = constant_read_end(code, read.end())
+                good += any(not code[start:read.start()].strip() and not code[end:stop].strip()
+                            for start, stop in arguments if start <= read.start() < stop)
+        if not reads or good < reads:
+            bad.append(name)
+    return bad
 
 
 def cjk_literals(texts: list[str]) -> set[str]:
@@ -212,6 +255,17 @@ class CheckerFixtureTests(unittest.TestCase):
         body = 'var x := tr("Other", OPERATION_LABELS.get(op))\n'
         self.assertEqual(["OPERATION_LABELS"], unconsumed_constants([self.OPERATION + body]))
 
+    def test_untranslated_read_beside_translated_read_fails(self):
+        body = 'var a := tr(OPERATION_LABELS["read"])\nvar b := OPERATION_LABELS["read"]\n'
+        self.assertEqual(["OPERATION_LABELS"], unconsumed_constants([self.OPERATION + body]))
+
+    def test_decorated_translation_argument_fails(self):
+        for argument in ['OPERATION_LABELS.get(op, op) + ":"', 'OPERATION_LABELS[op] % [x]',
+                         'OPERATION_LABELS[op].format({})', 'OPERATION_LABELS[op] + OPERATION_LABELS[o2]',
+                         'OPERATION_LABELS[op] if x else "a"']:
+            body = f'var a := tr(OPERATION_LABELS[op])\nvar b := tr({argument})\n'
+            self.assertEqual(["OPERATION_LABELS"], unconsumed_constants([self.OPERATION + body]), argument)
+
     def test_correct_forms_pass(self):
         good = [
             'x = tr("停止扫描") if x else tr("开始扫描")',
@@ -222,7 +276,9 @@ class CheckerFixtureTests(unittest.TestCase):
         ]
         for line in good:
             self.assertEqual([], untranslated_literals(line + "\n"), line)
-        for body in ['_log(tr(OPERATION_LABELS.get(op, op)))', 'x = tr(OPERATION_LABELS[op])']:
+        for body in ['_log(tr(OPERATION_LABELS.get(op, op)))', 'x = tr(OPERATION_LABELS[op])',
+                     'x = tr(OPERATION_LABELS)', 'x = tr(\n\tOPERATION_LABELS.get(op, op)\n) + ":"',
+                     'x = tr(OPERATION_LABELS.get(op, op) , 1)']:
             self.assertEqual([], unconsumed_constants([self.OPERATION + body + "\n"]), body)
 
     def test_comment_does_not_consume_constant(self):
