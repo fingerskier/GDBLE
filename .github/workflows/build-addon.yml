@@ -113,6 +113,8 @@ jobs:
           merge-multiple: true
       - name: Assemble every platform and validate provenance
         run: |
+          # cp -R merges into an existing directory; replace the bundle so no stale file survives.
+          rm -rf addons/gdble/libgdble.ios.xcframework
           cp -R built-artifacts/libgdble.* addons/gdble/
           cp built-artifacts/*.aar addons/gdble/android/
           python3 scripts/artifact_provenance.py generate
