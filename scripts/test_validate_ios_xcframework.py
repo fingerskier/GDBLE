@@ -88,6 +88,17 @@ class ValidateIosXcframeworkTests(unittest.TestCase):
                 "XCFrameworkFormatVersion": "1.0",
             }, handle)
 
+    def edit_library(self, slice_name, **changes):
+        """Change the slice's AvailableLibraries entry; None removes the key."""
+        libraries = plistlib.loads((self.root / "Info.plist").read_bytes())["AvailableLibraries"]
+        library = next(library for library in libraries if library["LibraryIdentifier"] == slice_name)
+        for key, value in changes.items():
+            if value is None:
+                library.pop(key, None)
+            else:
+                library[key] = value
+        self.write_root_plist(libraries)
+
     def edit_framework_plist(self, slice_name, **changes):
         path = self.root / slice_name / "libgdble.framework" / "Info.plist"
         data = plistlib.loads(path.read_bytes())
@@ -102,6 +113,28 @@ class ValidateIosXcframeworkTests(unittest.TestCase):
 
     def test_valid_bundle(self):
         self.assertEqual(self.run_validate(), [])
+
+    def test_wrong_library_metadata_fails(self):
+        # Xcode picks the slice, and the framework inside it, from this metadata.
+        original = (self.root / "Info.plist").read_bytes()
+        corruptions = (("LibraryPath", "missing.framework"), ("LibraryPath", None),
+                       ("SupportedArchitectures", ["x86_64"]), ("SupportedArchitectures", ["arm64", "x86_64"]),
+                       ("SupportedPlatform", "macos"), ("SupportedPlatform", None))
+        for slice_name in SLICES:
+            for key, value in corruptions:
+                with self.subTest(slice=slice_name, key=key, value=value):
+                    self.edit_library(slice_name, **{key: value})
+                    self.assertFails(self.run_validate(), f"{slice_name}: {key}")
+                    (self.root / "Info.plist").write_bytes(original)
+
+    def test_platform_variant_marks_only_the_simulator(self):
+        original = (self.root / "Info.plist").read_bytes()
+        for slice_name, variant in (("ios-arm64-simulator", None), ("ios-arm64-simulator", "maccatalyst"),
+                                    ("ios-arm64", "simulator")):
+            with self.subTest(slice=slice_name, variant=variant):
+                self.edit_library(slice_name, SupportedPlatformVariant=variant)
+                self.assertFails(self.run_validate(), f"{slice_name}: SupportedPlatformVariant")
+                (self.root / "Info.plist").write_bytes(original)
 
     def test_missing_simulator_slice_fails(self):
         libraries = plistlib.loads((self.root / "Info.plist").read_bytes())["AvailableLibraries"]

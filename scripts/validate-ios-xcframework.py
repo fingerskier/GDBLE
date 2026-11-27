@@ -1,4 +1,4 @@
-"""Validate libgdble.ios.xcframework: layout, plists, install names, minimum OS and embedded build info."""
+"""Validate libgdble.ios.xcframework: layout, slice metadata, plists, install names, minimum OS and embedded build info."""
 
 import argparse
 import plistlib
@@ -16,6 +16,8 @@ SLICES = {
     "ios-arm64": ("aarch64-apple-ios", "iPhoneOS", False),
     "ios-arm64-simulator": ("aarch64-apple-ios-sim", "iPhoneSimulator", True),
 }
+# Every slice's AvailableLibraries entry; Xcode selects the slice and its framework from these.
+LIBRARY = {"LibraryPath": "libgdble.framework", "SupportedArchitectures": ["arm64"], "SupportedPlatform": "ios"}
 
 
 class SystemTools:
@@ -110,6 +112,9 @@ def validate(xcframework: Path, version: str, min_os: str = "13.0", sim_min_os: 
     for name, (_, _, is_simulator) in SLICES.items():
         if name not in libraries:
             continue
+        for key, value in LIBRARY.items():
+            if libraries[name].get(key) != value:
+                problems.append(f"{name}: {key} is {libraries[name].get(key)!r}, expected {value!r}")
         framework = xcframework / name / "libgdble.framework"
         allowed.update({framework / "libgdble", framework / "Info.plist"})
         validate_slice(xcframework, name, version, sim_min_os if is_simulator else min_os, tools, problems)
