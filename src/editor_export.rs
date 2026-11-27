@@ -1,7 +1,9 @@
 //! Editor-only export integration. iOS terminates an app that uses CoreBluetooth without
 //! `NSBluetoothAlwaysUsageDescription` in its Info.plist, so GDBLE adds the key to iOS exports.
 //! Both classes extend editor classes, so gdext registers them at the editor init level only;
-//! export templates, which have no editor, never register them.
+//! export templates, which have no editor, never register them. Both are `internal`, so they
+//! stay out of the Create Node dialog and the class reference: a `GdbleEditorPlugin` node added
+//! to a scene would register a second export plugin and add the key twice.
 
 // gdext 0.5.2 expands `#[class(init)]` to `base: base` under the field's span, so clippy
 // reports the generated constructor as if it were written here.
@@ -24,7 +26,7 @@ const APPLE_EMBEDDED_PLIST_METHOD: &str = "add_apple_embedded_platform_plist_con
 /// Registered with the editor automatically (gdext calls `editor_add_plugin` for every
 /// `EditorPlugin` class), so users have nothing to enable.
 #[derive(GodotClass)]
-#[class(tool, init, base=EditorPlugin)]
+#[class(tool, init, internal, base=EditorPlugin)]
 pub struct GdbleEditorPlugin {
     base: Base<EditorPlugin>,
     export: Option<Gd<GdbleExportPlugin>>,
@@ -57,7 +59,7 @@ impl IEditorPlugin for GdbleEditorPlugin {
 
 /// Adds the Bluetooth usage description to iOS exports whose preset does not already add it.
 #[derive(GodotClass)]
-#[class(tool, init, base=EditorExportPlugin)]
+#[class(tool, init, internal, base=EditorExportPlugin)]
 pub struct GdbleExportPlugin {
     base: Base<EditorExportPlugin>,
 }
