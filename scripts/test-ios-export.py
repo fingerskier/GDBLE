@@ -2,8 +2,10 @@
 
 An iOS export must contain the key exactly once, whether GDBLE injects it or the preset
 already has it (--preset-key). A macOS export (--platform macos) must not contain it.
---build then compiles the exported Xcode project, unsigned, for the arm64 simulator and
-the device, which proves libgdble.ios.xcframework links into Godot's iOS template.
+--build then compiles the exported Xcode project for the device, unsigned, which proves
+libgdble.ios.xcframework links into Godot's iOS template. --build-sim compiles it for the
+arm64 simulator. That needs a custom export template: the simulator libgodot in Godot's
+official iOS templates is x86_64-only, so no arm64 simulator app links against it.
 Runs on macOS only; elsewhere it prints "skipped: not macOS" and exits 0.
 """
 import argparse
@@ -25,7 +27,7 @@ PRESET_DESCRIPTION = "Provided by the export preset."
 # Nothing is signed, so a dummy value is enough.
 TEAM_ID = "ABCDE12345"
 BUNDLE_ID = "org.gdble.exporttest"
-SDKS = ("iphonesimulator", "iphoneos")
+DEVICE_SDK, SIMULATOR_SDK = "iphoneos", "iphonesimulator"
 # Godot 4.2's iOS exporter derives the app icons from the project icon and fails without one.
 PROJECT = """config_version=5
 
@@ -109,13 +111,13 @@ def run_godot(godot: str, project: Path, arguments: list[str]) -> None:
         raise SystemExit(f"Godot failed (exit {result.returncode}): {' '.join(arguments)}")
 
 
-def build(out: Path) -> bool:
+def build(out: Path, sdks: list[str]) -> bool:
     projects = sorted(out.glob("*.xcodeproj"))
     if len(projects) != 1:
         print(f"expected one .xcodeproj in {out}, found {len(projects)}")
         return False
     succeeded = True
-    for sdk in SDKS:
+    for sdk in sdks:
         command = ["xcodebuild", "-project", str(projects[0]), "-configuration", "Debug", "-sdk", sdk,
                    "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "build"]
         result = run_logged(command, 1800, cwd=out)
@@ -134,13 +136,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--addon", required=True, type=Path, help="addons/gdble directory to test")
     parser.add_argument("--platform", choices=["ios", "macos"], default="ios")
     parser.add_argument("--preset-key", action="store_true", help="put the usage key in the preset's additional plist content")
-    parser.add_argument("--build", action="store_true", help="compile the exported Xcode project for simulator and device")
+    parser.add_argument("--build", action="store_true", help="compile the exported Xcode project for the device (iphoneos), unsigned")
+    parser.add_argument("--build-sim", action="store_true",
+                        help="compile it for the arm64 simulator (needs a custom template with an arm64 simulator libgodot)")
     args = parser.parse_args(argv)
     if platform.system() != "Darwin":
         print("skipped: not macOS")
         return 0
-    if args.platform == "macos" and (args.preset_key or args.build):
-        parser.error("--preset-key and --build apply to iOS exports only")
+    sdks = ([DEVICE_SDK] if args.build else []) + ([SIMULATOR_SDK] if args.build_sim else [])
+    if args.platform == "macos" and (args.preset_key or sdks):
+        parser.error("--preset-key, --build and --build-sim apply to iOS exports only")
     godot = resolve_executable(args.godot)
     if not (args.addon / "gdble.gdextension").is_file():
         raise SystemExit(f"Not an addon directory: {args.addon}")
@@ -168,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"count={count}")
         if count != (0 if args.platform == "macos" else 1):
             return 1
-        if args.build and not build(out):
+        if sdks and not build(out, sdks):
             return 1
     return 0
 

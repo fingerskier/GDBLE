@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -61,6 +62,38 @@ class IosExportHarnessTests(unittest.TestCase):
         with patch.object(harness.platform, "system", return_value="Linux"), contextlib.redirect_stdout(output):
             self.assertEqual(harness.main(["--godot", "godot", "--addon", "addon"]), 0)
         self.assertEqual(output.getvalue().strip(), "skipped: not macOS")
+
+    def test_build_gates_on_the_device_and_build_sim_adds_the_simulator(self):
+        addon = self.write("addon/gdble.gdextension", "").parent
+
+        def export(godot, project, arguments):
+            out = Path(arguments[-1]).parent
+            (out / "test").mkdir()
+            (out / "test/test-Info.plist").write_text(plist(USAGE), encoding="utf-8")
+            (out / "test.xcodeproj").mkdir()
+
+        for flags, expected in ((["--build"], ["iphoneos"]), (["--build-sim"], ["iphonesimulator"]),
+                                (["--build", "--build-sim"], ["iphoneos", "iphonesimulator"])):
+            built = []
+
+            def xcodebuild(command, timeout, **kwargs):
+                self.assertIn("ARCHS=arm64", command)
+                built.append(command[command.index("-sdk") + 1])
+                return subprocess.CompletedProcess(command, 0, "** BUILD SUCCEEDED **\n", "")
+
+            with patch.object(harness.platform, "system", return_value="Darwin"), \
+                    patch.object(harness, "resolve_executable", side_effect=lambda requested: requested), \
+                    patch.object(harness, "run_godot", side_effect=export), \
+                    patch.object(harness, "run_logged", side_effect=xcodebuild), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(harness.main(["--godot", "godot", "--addon", str(addon), *flags]), 0)
+            self.assertEqual(built, expected, flags)
+
+    def test_build_flags_apply_to_ios_only(self):
+        with patch.object(harness.platform, "system", return_value="Darwin"), contextlib.redirect_stderr(io.StringIO()):
+            for flag in ("--build", "--build-sim", "--preset-key"):
+                with self.assertRaises(SystemExit, msg=flag):
+                    harness.main(["--godot", "godot", "--addon", "addon", "--platform", "macos", flag])
 
 
 if __name__ == "__main__":
