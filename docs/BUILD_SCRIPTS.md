@@ -4,6 +4,9 @@
 
 - `build.ps1` / `build.sh`: build the current desktop host, optionally build Android, then generate `demo/addons/gdble`.
 - `scripts/build-android.ps1` / `.sh`: build ARM64 and x86_64 Rust libraries, the GDBLE Android v2 AAR, and the separate locked btleplug bridge AAR.
+- `scripts/build-ios.sh [--out DIR]`: on macOS, build the `aarch64-apple-ios` and `aarch64-apple-ios-sim` release libraries with `IPHONEOS_DEPLOYMENT_TARGET=13.0`, package them as `libgdble.ios.xcframework` (default output `addons/gdble`), and run the validator. The simulator slice's minimum OS is 14.0 because rustc floors that target there. Requires Xcode, both Rust targets, and Python 3.11+ (the validator needs the standard-library TOML parser).
+- `scripts/validate-ios-xcframework.py <path/to/libgdble.ios.xcframework>`: validate slice layout, each slice's xcframework metadata (`LibraryPath` `libgdble.framework`, `SupportedArchitectures` `[arm64]`, `SupportedPlatform` `ios`, and `SupportedPlatformVariant` `simulator` on the simulator slice only), the three `Info.plist` files, `CFBundleIdentifier` `org.gdble.ios`, the `@rpath/libgdble.framework/libgdble` install name, that each slice's `MinimumOSVersion` equals its binary's `minos`, and embedded build info. Requires macOS developer tools and Python 3.11+.
+- `scripts/test-ios-export.py --godot PATH --addon DIR [--build] [--build-sim] [--preset-key] [--platform macos]`: export a generated project for iOS and count the top-level `NSBluetoothAlwaysUsageDescription` keys in the exported `Info.plist` (exactly once expected; zero for a macOS export). `--build` also builds the exported Xcode project for the device and checks the embedded `libgdble.framework` and its `otool -L` linkage. `--build-sim` is opt-in for custom templates that ship an arm64-simulator `libgodot`; the official templates' simulator library is x86_64-only.
 - `scripts/sync-demo-addon.ps1` / `.sh`: replace the generated Demo addon with the canonical addon.
 - `scripts/check-lifecycle.py`: check the asynchronous ownership rules and per-frame event budget using Python 3.
 - `scripts/validate-android-aar.py [directory]`: validate native libraries, the extension asset, plugin metadata, and Java classes in both AARs using Python 3. The default directory is `addons/gdble/android`.
@@ -25,6 +28,8 @@ Desktop output names:
 - `libgdble.linux.x86_64.so`
 - `libgdble.macos.x86_64.dylib`
 - `libgdble.macos.arm64.dylib`
+
+iOS is released only as `libgdble.ios.xcframework` (slices `ios-arm64` and `ios-arm64-simulator`, each holding `libgdble.framework`).
 
 Android is released only as:
 

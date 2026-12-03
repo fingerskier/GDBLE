@@ -90,10 +90,11 @@
 | Linux | x86_64 | 发行版需提供 BlueZ/DBus | 构建及 Godot 加载；真实 BlueZ/设备流程需另行验收 |
 | macOS | x86_64、ARM64 | macOS 10.15 / 11 | 两种架构均在 GitHub runner 原生构建，Godot 4.2.2 / 4.6.1 加载通过；真实 BLE 设备流程需另行验收 |
 | Android | ARM64、x86_64 | API 23，compileSdk 34 | 双 ABI 构建及 AAR 结构检查；ARM64 真机 BLE 与 x86_64 模拟器验收待完成 |
+| iOS | ARM64（真机），iOS 13；arm64 模拟器切片（iOS 14），适用于提供 arm64 模拟器 libgodot 的模板 | iOS 13 | 已在 macOS 本地验证：xcframework 通过校验器（模拟器切片仅检查结构），Godot 4.2.2 / 4.7.2 的 iOS 导出恰好包含一次蓝牙用途说明键，并能为真机完成未签名构建与链接。CI 运行相同的构建与导出测试；CI 结果与 iPhone 真机验收待完成，尚未记入 [修复验收记录](docs/REPAIR_VALIDATION.md) |
 
 上表不代表完整硬件认证。每次修改源码后都必须重新核验产物摘要；最新检查记录见 [修复验收记录](docs/REPAIR_VALIDATION.md)。分发开发分支的 `addons/gdble` 前，应核对 `BUILD_INFO.json` 和对应平台验收记录。Asset Library 应绑定已通过发行验收的 tag。
 
-不支持 Android ARMv7、iOS 和自动重连。Android ARM64 用于真机，x86_64 主要用于模拟器加载测试。
+不支持 Android ARMv7 和自动重连。Android ARM64 用于真机，x86_64 主要用于模拟器加载测试。
 
 ### 线程安全说明
 
@@ -117,7 +118,7 @@
 2. 将包内完整的 `addons/gdble` 复制到项目中的同名目录。
 3. 重启 Godot 编辑器，确认 GDExtension 已加载。
 
-发行目录结构如下；各平台使用对应动态库，Android 使用两个 AAR：
+发行目录结构如下；各平台使用对应动态库，Android 使用两个 AAR，iOS 使用 xcframework：
 
 ```text
 your_project/
@@ -133,6 +134,7 @@ your_project/
         ├── libgdble.linux.x86_64.so
         ├── libgdble.macos.x86_64.dylib
         ├── libgdble.macos.arm64.dylib
+        ├── libgdble.ios.xcframework/
         └── android/
             ├── gdble-release.aar
             └── btleplug-release.aar
@@ -149,6 +151,18 @@ your_project/
 
 Android 导出需启用 Gradle Build，minSdk 23、compileSdk 34；配置步骤见 [Android 构建指南](docs/ANDROID_BUILD.md)。
 
+### iOS 导出
+
+iOS 以 `libgdble.ios.xcframework` 发行，包含真机切片（`ios-arm64`，iOS 13）和 arm64 模拟器切片（`ios-arm64-simulator`，iOS 14）。Bundle 标识符为 `org.gdble.ios`。
+
+- **蓝牙用途说明：** iOS 要求提供 `NSBluetoothAlwaysUsageDescription`。GDBLE 的编辑器导出插件会在 iOS 导出时自动加入该键，默认文案为 "This app uses Bluetooth to communicate with nearby devices."。可通过项目设置 `gdble/ios/bluetooth_usage_description` 修改文案。
+- **手动方案（Godot 4.3+）：** 如果导出预设的 `application/additional_plist_content` 已在顶层包含 `<key>NSBluetoothAlwaysUsageDescription</key>`（文本须完全一致，且不在注释或嵌套字典中），GDBLE 会保留你的条目，不再自行添加。Godot 4.2 没有该选项，因此 GDBLE 总会注入该键；如需更改文案，请使用上述项目设置。
+- **最低 iOS 版本：** libgdble 需要 iOS 13 或更高。Godot 4.2.2 没有对应的预设选项，并将部署目标硬编码为 iOS 12.0（链接器会警告 "building for iOS-12.0"），因此请在导出的 Xcode 工程中把部署目标提高到 13.0 或更高。较新的 Godot 版本提供预设选项 `application/min_ios_version`（已在 4.7.2 上验证），请确认其值为 13.0 或更高。
+- **模拟器：** 官方 Godot 导出模板中的模拟器 `libgodot.a` 仅含 x86_64，arm64 模拟器应用无法与其链接。GDBLE 不提供 x86_64 模拟器切片，因此在任何 Mac 上都无法用官方模板链接模拟器构建。请使用真机构建，或使用包含 arm64 模拟器 `libgodot` 的自定义模板。
+- **签名：** 免费 Apple ID 即可旁加载到自己的设备，此类构建 7 天后过期，需要重新安装。通过 TestFlight 或 App Store 分发需要付费的 Apple Developer 账号。
+- **后台：** GDBLE 不会添加 `bluetooth-central` 的 `UIBackgroundModes` 条目，因此应用进入后台后，iOS 会挂起 BLE 工作。
+- **设备 ID：** 设备 ID 是 CoreBluetooth 标识符，不保证长期有效。请重新扫描，不要持久化保存。
+
 ### 从源码构建
 
 `addons/gdble` 是唯一发行源。将整个目录复制到 Godot 项目的 `addons/gdble`。Demo 的 addon 副本由构建脚本生成，不在仓库中维护第二份。
@@ -163,7 +177,7 @@ Android 导出需启用 Gradle Build，minSdk 23、compileSdk 34；配置步骤�
 ./build.sh
 ```
 
-Android 还需要 JDK 17、Android SDK 34、NDK 和 `cargo-ndk`，详见 [Android 构建](docs/ANDROID_BUILD.md)。
+Android 还需要 JDK 17、Android SDK 34、NDK 和 `cargo-ndk`，详见 [Android 构建](docs/ANDROID_BUILD.md)。iOS 需要安装 Xcode 的 macOS、`aarch64-apple-ios` 和 `aarch64-apple-ios-sim` Rust target，以及 Python 3.11+；运行 `bash scripts/build-ios.sh`（见 [构建脚本](docs/BUILD_SCRIPTS.md)）。
 
 ---
 

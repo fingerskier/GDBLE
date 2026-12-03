@@ -43,3 +43,41 @@ jobs:
           ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
         shell: bash
         run: python scripts/test-godot.py --mode artifact --addon "$ADDON_PATH"
+
+  ios-export:
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.2.2", "4.7.2"]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        if: inputs.artifact-name != ''
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: final-addon
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ matrix.godot }}
+          use-dotnet: false
+          include-templates: true
+      - name: Validate the iOS xcframework
+        env:
+          ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
+        run: python3 scripts/validate-ios-xcframework.py "$ADDON_PATH/libgdble.ios.xcframework"
+      - name: iOS export injects the Bluetooth usage key and links
+        env:
+          ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
+        run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --build
+      - name: iOS export keeps a key the preset already has
+        env:
+          ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
+        run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --build --preset-key
+      - name: macOS export does not get the iOS usage key
+        env:
+          ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
+        run: python3 scripts/test-ios-export.py --godot "$GODOT" --addon "$ADDON_PATH" --platform macos

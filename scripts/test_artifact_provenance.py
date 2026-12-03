@@ -8,6 +8,17 @@ from zipfile import ZipFile
 import artifact_provenance as provenance
 
 
+IOS_SLICES = {
+    "libgdble.ios.xcframework/ios-arm64/libgdble.framework/libgdble": "aarch64-apple-ios",
+    "libgdble.ios.xcframework/ios-arm64-simulator/libgdble.framework/libgdble": "aarch64-apple-ios-sim",
+}
+IOS_PLISTS = (
+    "libgdble.ios.xcframework/Info.plist",
+    "libgdble.ios.xcframework/ios-arm64/libgdble.framework/Info.plist",
+    "libgdble.ios.xcframework/ios-arm64-simulator/libgdble.framework/Info.plist",
+)
+
+
 class ProvenanceTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -26,7 +37,11 @@ class ProvenanceTests(unittest.TestCase):
             (self.addon / name).write_text("config\n", encoding="utf-8")
         self.digest = provenance.source_digest(self.root)
         for name, target in provenance.NATIVE.items():
+            (self.addon / name).parent.mkdir(parents=True, exist_ok=True)
             (self.addon / name).write_bytes(self.binary(target))
+        for name in IOS_PLISTS:
+            (self.addon / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.addon / name).write_text("<plist/>\n", encoding="utf-8")
         with ZipFile(self.addon / provenance.AARS[0], "w") as archive:
             for abi, target in [("arm64-v8a", "aarch64-linux-android"), ("x86_64", "x86_64-linux-android")]:
                 archive.writestr(f"jni/{abi}/libgdble.so", self.binary(target))
@@ -104,6 +119,35 @@ class ProvenanceTests(unittest.TestCase):
             path = self.addon / name
             path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
         with patch.object(provenance.subprocess, "run"):
+            provenance.validate(self.root, self.addon)
+
+    def test_ios_manifest_keys(self):
+        for name, target in IOS_SLICES.items():
+            self.assertEqual(provenance.NATIVE.get(name), target)
+        self.assertLessEqual(set(IOS_PLISTS), provenance.REQUIRED)
+
+    def test_xcframework_round_trip(self):
+        provenance.generate(self.root, self.addon)
+        sums = (self.addon / "SHA256SUMS").read_text(encoding="utf-8")
+        for name in (*IOS_SLICES, *IOS_PLISTS):
+            self.assertIn(f"  {name}\n", sums)
+        with patch.object(provenance.subprocess, "run"):
+            provenance.validate(self.root, self.addon)
+
+    def test_missing_ios_slice_is_incomplete(self):
+        name = next(iter(IOS_SLICES))
+        (self.addon / name).unlink()
+        with self.assertRaisesRegex(ValueError, "ios-arm64/libgdble.framework/libgdble"):
+            provenance.generate(self.root, self.addon)
+        report = provenance.generate(self.root, self.addon, allow_incomplete=True)
+        self.assertFalse(report["release_ready"])
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            provenance.validate(self.root, self.addon)
+
+    def test_unlisted_file_inside_xcframework_fails(self):
+        provenance.generate(self.root, self.addon)
+        (self.addon / "libgdble.ios.xcframework/ios-arm64/libgdble.framework/extra").write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             provenance.validate(self.root, self.addon)
 
 
