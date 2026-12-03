@@ -20,10 +20,14 @@ jobs:
             target: x86_64-pc-windows-msvc
             source: gdble.dll
             output: libgdble.windows.x86_64.dll
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             source: libgdble.so
             output: libgdble.linux.x86_64.so
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            source: libgdble.so
+            output: libgdble.linux.arm64.so
           - os: macos-15-intel
             target: x86_64-apple-darwin
             source: libgdble.dylib
@@ -53,6 +57,9 @@ jobs:
         run: |
           mkdir artifact
           cp 'target/ci-build/${{ matrix.target }}/release/${{ matrix.source }}' 'artifact/${{ matrix.output }}'
+      - name: Check glibc floor
+        if: runner.os == 'Linux'
+        run: python3 scripts/check-glibc.py --floor 2.34 artifact/*.so
       - uses: actions/upload-artifact@v4
         with:
           name: built-${{ matrix.target }}

@@ -43,6 +43,22 @@ class FinalArtifactTests(unittest.TestCase):
                     godot_checks.run("godot", "artifact", Path(directory))
 
 
+class SourceModeLibraryTests(unittest.TestCase):
+    def test_linux_aarch64_host_uses_arm64_library(self):
+        with tempfile.TemporaryDirectory() as directory:
+            addon = Path(directory)
+            passed = subprocess.CompletedProcess([], 0, "GDBLE smoke test passed.\n", "")
+            with patch.object(godot_checks, "resolve_godot", side_effect=lambda requested: requested), \
+                    patch.object(godot_checks.platform, "system", return_value="Linux"), \
+                    patch.object(godot_checks.platform, "machine", return_value="aarch64"), \
+                    patch.object(godot_checks.subprocess, "run", return_value=passed), \
+                    patch.object(godot_checks.shutil, "copy2") as copy, redirect_stdout(io.StringIO()):
+                godot_checks.run("godot", "source", addon)
+            staged = [Path(call.args[1]).name for call in copy.call_args_list]
+            self.assertIn("libgdble.linux.arm64.so", staged)
+            self.assertNotIn("libgdble.linux.x86_64.so", staged)
+
+
 class GodotExecutableTests(unittest.TestCase):
     def test_setup_action_alias_without_extension_and_with_spaces_is_resolved(self):
         with tempfile.TemporaryDirectory(prefix="godot action ") as directory:

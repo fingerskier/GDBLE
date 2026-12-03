@@ -38,9 +38,11 @@ jobs:
       artifact-name: assembled-addon
 
   godot-load:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
         godot: ["4.2.2", "4.6.1"]
     steps:
       - uses: actions/checkout@v4
@@ -48,9 +50,20 @@ jobs:
       - name: Install Linux BLE dependencies
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config libudev-dev
       - uses: chickensoft-games/setup-godot@v2
+        if: runner.os != 'Linux' || runner.arch != 'ARM64'
         with:
           version: ${{ matrix.godot }}
           use-dotnet: false
+      - name: Install Godot (Linux ARM64)
+        if: runner.arch == 'ARM64' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/godot-arm64"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/${{ matrix.godot }}-stable/Godot_v${{ matrix.godot }}-stable_linux.arm64.zip"
+          unzip -q "$dir/godot.zip" -d "$dir"
+          chmod +x "$dir/Godot_v${{ matrix.godot }}-stable_linux.arm64"
+          echo "GODOT=$dir/Godot_v${{ matrix.godot }}-stable_linux.arm64" >> "$GITHUB_ENV"
       - name: Verify source, callback reentry, permissions, and debugger UI
         run: |
           python3 scripts/test-godot.py --mode source

@@ -13,6 +13,9 @@ case "$host_os/$host_arch" in
     Linux/x86_64)
         cp target/desktop-build/release/libgdble.so "$addon/libgdble.linux.x86_64.so"
         ;;
+    Linux/aarch64|Linux/arm64)
+        cp target/desktop-build/release/libgdble.so "$addon/libgdble.linux.arm64.so"
+        ;;
     Darwin/x86_64)
         cp target/desktop-build/release/libgdble.dylib "$addon/libgdble.macos.x86_64.dylib"
         ;;

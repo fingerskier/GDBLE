@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-15-intel, macos-latest]
+        os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest]
         godot: ["4.2.2", "4.6.1"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -35,9 +35,20 @@ jobs:
         shell: bash
         run: python scripts/artifact_provenance.py validate --addon "$ADDON_PATH"
       - uses: chickensoft-games/setup-godot@v2
+        if: runner.os != 'Linux' || runner.arch != 'ARM64'
         with:
           version: ${{ matrix.godot }}
           use-dotnet: false
+      - name: Install Godot (Linux ARM64)
+        if: runner.arch == 'ARM64' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/godot-arm64"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/${{ matrix.godot }}-stable/Godot_v${{ matrix.godot }}-stable_linux.arm64.zip"
+          unzip -q "$dir/godot.zip" -d "$dir"
+          chmod +x "$dir/Godot_v${{ matrix.godot }}-stable_linux.arm64"
+          echo "GODOT=$dir/Godot_v${{ matrix.godot }}-stable_linux.arm64" >> "$GITHUB_ENV"
       - name: Load the exact addon without rebuilding
         env:
           ADDON_PATH: ${{ inputs.artifact-name != '' && 'final-addon' || 'addons/gdble' }}
